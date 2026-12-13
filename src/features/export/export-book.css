@@ -1,0 +1,77 @@
+.export-book-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-strong);
+}
+
+.export-book-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.export-book-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.export-book-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  line-height: var(--leading-snug);
+}
+
+.export-book-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.export-book-actions .btn {
+  min-height: var(--control-h);
+}
+
+.export-book-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-hair);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.export-compact-btn {
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+@media (width < 768px) {
+  .export-book-compact {
+    flex-wrap: wrap;
+  }
+
+  .export-compact-btn {
+    min-height: var(--control-h);
+  }
+}
+
+.export-book-inline, .export-book-formats {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.export-book-inline { gap: var(--space-1); }
+.export-book-formats { flex-wrap: wrap; }
+.export-book-formats .btn {
+  min-height: var(--control-h);
+  min-width: var(--control-h);
+  width: auto;
+  padding-inline: var(--space-2);
+}
+
+.export-book-label { color: var(--muted-strong); font-size: var(--fs-xs); white-space: nowrap; }

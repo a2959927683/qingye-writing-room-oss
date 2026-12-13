@@ -1,0 +1,178 @@
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --bg-image: linear-gradient(140deg, #202b3b 0%, #171f2c 51%, #111927 100%);
+  --bg-image-phone: linear-gradient(140deg, #202b3b 0%, #171f2c 51%, #111927 100%);
+  --bg-fallback: #1b1c1f;
+  --bg-veil: rgba(24, 25, 29, 0.36);
+
+  --panel: rgba(30, 31, 34, 0.58);
+  --panel-strong: rgba(35, 36, 39, 0.97);
+  --panel-solid: #232427;
+  --panel-muted: rgba(37, 39, 43, 0.84);
+  --panel-input: #292b2f;
+  --panel-sheet: rgba(29, 30, 34, 0.86);
+  --panel-form: rgba(35, 36, 39, 0.95);
+  --glass-blur: 18px;
+  --glass-saturate: 1;
+  --sheet-blur: var(--glass-blur);
+
+  --text: #dcd9d2;
+  --text-soft: #c8c6c1;
+  --muted: #b1afa9;
+  --muted-strong: #c4c2bc;
+  --muted-faint: #adaba6;
+  --muted-glass: #ceccc7;
+  --muted-glass-strong: #dedcd6;
+  --danger-glass: #ecc9d3;
+  --accent: #eeebe5;
+  --accent-deep: #d9d6cf;
+  --accent-fill: linear-gradient(var(--accent), var(--accent-deep));
+  --accent-fill-hover: linear-gradient(var(--night-write-flash), var(--accent));
+  --accent-muted: #b8b7b3;
+  --accent-ink: #1b1c1f;
+  --accent-soft: rgba(220, 217, 210, 0.14);
+  --accent-softer: rgba(220, 217, 210, 0.04);
+  --accent-tint: #37383c;
+  --disabled-bg: #36373a;
+  --accent-line: rgba(220, 217, 210, 0.28);
+  --annot: #8fa3b8;
+  --annot-soft: rgba(143, 163, 184, 0.09);
+  --annot-line: rgba(143, 163, 184, 0.36);
+
+  --line: rgba(235, 234, 232, 0.1);
+  --line-strong: rgba(235, 234, 232, 0.24);
+  --line-faint: rgba(235, 234, 232, 0.06);
+  --line-success: rgba(164, 197, 186, 0.38);
+  --line-warning: rgba(199, 189, 219, 0.42);
+  --line-danger: rgba(229, 184, 198, 0.4);
+  --scrim: rgba(18, 19, 22, 0.68);
+  --sheen: rgba(245, 245, 246, 0.09);
+  --focus-soft: rgba(196, 205, 217, 0.14);
+  --success: #a4c5ba;
+  --success-soft: #273632;
+  --warning: #c7bddb;
+  --warning-soft: #373241;
+  --danger: #e5b8c6;
+  --danger-soft: #3a2c32;
+  --danger-hover: #49343d;
+  --focus: #c4cdd9;
+  --focus-ring: 0 0 0 var(--marker-w) rgba(196, 205, 217, 0.26);
+
+  --shadow-inset: inset 0 var(--hairline) 0 rgba(245, 245, 246, 0.09);
+  --shadow: var(--shadow-inset), 0 16px 44px rgba(8, 9, 12, 0.33);
+  --shadow-lift: var(--shadow-inset), 0 20px 52px rgba(8, 9, 12, 0.45);
+  --shadow-soft: var(--shadow-inset), 0 2px 10px rgba(8, 9, 12, 0.24);
+  --shadow-accent: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.6), 0 4px 14px rgba(8, 9, 12, 0.38);
+  --shadow-accent-lift: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.6), 0 5px 17px rgba(8, 9, 12, 0.48);
+
+  --radius: 14px;
+  --radius-md: 12px;
+  --radius-sm: 10px;
+  --radius-xs: 6px;
+  --font-title: var(--font-serif);
+  --font-body: var(--font-serif);
+  --font-ui: var(--font-sans);
+  --title-weight: 600;
+  --title-tracking: 0.08em;
+  --body-weight: 400;
+  --body-size: 18px;
+  --body-leading: 2.05;
+
+  --write-animation: night-write-in;
+  --write-duration: 850ms;
+  --write-easing: ease-out;
+  --caret-color: var(--accent);
+  --caret-animation: night-caret-breathe;
+  --caret-duration: 1.6s;
+  --caret-easing: ease-in-out;
+  --night-write-flash: #ffffff;
+  --night-write-glow: 0 0 var(--space-1) rgba(245, 245, 246, 0.4);
+  --night-written-text: #9d9a94;
+  --night-draft-fill: rgba(39, 43, 49, 0.45);
+
+  --night-grain: none;
+  --night-toolbar-bed: rgba(12, 13, 16, 0.22);
+  --night-toolbar-inset: inset 0 var(--hairline) var(--rule-w) rgba(8, 9, 12, 0.42), 0 var(--hairline) 0 rgba(245, 245, 246, 0.06);
+  --reader-white: #f1f1f1;
+  --reader-light-text: #28292c;
+  --reader-dark: #232427;
+  --reader-dark-text: var(--text);
+  --tag-prewrite-bg: var(--accent-soft);
+  --tag-prewrite-fg: var(--accent-deep);
+  --tag-improv-bg: var(--warning-soft);
+  --tag-improv-fg: var(--warning);
+  --banner-auto-accept-bg: var(--success-soft);
+  --banner-auto-accept-fg: var(--success);
+  --workflow-bar-bg: var(--panel-strong);
+  --workflow-bar-fg: var(--text);
+  --workflow-step-active: var(--accent);
+  --workflow-step-done: var(--success);
+  --freedom-tight: var(--muted-strong);
+  --freedom-medium: var(--accent);
+  --freedom-loose: var(--warning);
+}
+
+:root[data-theme="night"] :is(.glass, .glass-strong, .paper, .chapter-toolbar, .reading-paper),
+:root[data-theme="night"] .page::before {
+  background-image: var(--night-grain);
+}
+
+:root[data-theme="night"] .glass {
+  --muted: var(--muted-glass);
+  --muted-strong: var(--muted-glass-strong);
+  --muted-faint: var(--muted-glass);
+  --danger: var(--danger-glass);
+}
+
+:root[data-theme="night"] .chapter-toolbar {
+  box-shadow: var(--shadow-inset);
+}
+
+:root[data-theme="night"] .toolbar-actions {
+  background: var(--night-toolbar-bed);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--night-toolbar-inset);
+}
+:root[data-theme="night"] .writing-grid {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme="night"] ::highlight(chapter-review-annotation) {
+  text-decoration: underline dotted var(--annot);
+}
+
+:root[data-theme="night"] .chapter-review__item {
+  border: var(--hairline) solid var(--annot-line);
+}
+
+:root[data-theme="night"] .draft-body {
+  background: var(--night-draft-fill);
+}
+
+:root[data-theme="night"] .draft-body.is-writing > .draft-paragraph {
+  color: var(--night-written-text);
+  transition: color var(--transition);
+}
+
+:root[data-theme="night"] .draft-body.is-writing > :nth-last-child(1 of .draft-paragraph) {
+  color: var(--text);
+}
+
+@keyframes night-write-in {
+  from {
+    color: var(--night-write-flash);
+    text-shadow: var(--night-write-glow);
+  }
+  to {
+    color: inherit;
+    text-shadow: none;
+  }
+}
+
+@keyframes night-caret-breathe {
+  50% {
+    opacity: 0.25;
+  }
+}

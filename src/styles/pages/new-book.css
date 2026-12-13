@@ -1,0 +1,131 @@
+.newbook-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(var(--newbook-side-min), 0.8fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.newbook-form-panel {
+  padding: var(--space-6);
+}
+
+.newbook-form-panel .stack {
+  gap: var(--space-4);
+}
+
+.newbook-preview {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background:
+    radial-gradient(110% 90% at 100% 0%, var(--accent-soft), transparent 60%),
+    var(--panel-strong);
+}
+
+.preview-deco {
+  width: var(--deco-newbook);
+  height: var(--deco-newbook);
+  margin-left: auto;
+  color: var(--accent);
+  opacity: 0.52;
+}
+
+.preview-title {
+  font-family: var(--font-title);
+  font-size: var(--fs-xl);
+  line-height: 1.3;
+}
+
+.seed-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.seed-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--hairline) solid var(--line);
+}
+
+.seed-name {
+  font-size: var(--fs-sm);
+  color: var(--text-soft);
+}
+
+.seed-count {
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  color: var(--accent-deep);
+  white-space: nowrap;
+}
+
+.preview-quote {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: var(--hairline) dashed var(--line-strong);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-5);
+}
+
+.generating-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--accent-softer);
+  color: var(--accent-deep);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.generating-box .spinner {
+  margin-top: var(--gap-hair);
+}
+
+.ai-gate {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--line-warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.ai-gate a {
+  color: var(--warning);
+  font-weight: 500;
+}
+
+.synopsis-count {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.form-alert {
+  margin-top: var(--space-4);
+}

@@ -1,0 +1,49 @@
+.archive-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.archive-create-form {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-muted);
+}
+
+.archive-create-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.archive-create-row .input {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: var(--control-h);
+}
+
+.archive-create-row .btn {
+  min-height: var(--control-h);
+}
+
+.archive-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.archive-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.archive-restore-btn {
+  min-height: var(--control-h);
+}

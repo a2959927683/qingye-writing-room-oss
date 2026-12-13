@@ -1,0 +1,227 @@
+.approval-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.approval-progress-label {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.approval-progress-count {
+  color: var(--accent-deep);
+  font-weight: 500;
+}
+
+.approval-complete {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border: var(--hairline) solid var(--accent-line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(100% 120% at 100% 0%, var(--accent-soft), transparent 65%),
+    var(--panel-strong);
+  box-shadow: var(--shadow);
+  animation: content-settle 170ms var(--ease-out) backwards;
+}
+
+.complete-deco {
+  width: var(--deco-sm);
+  height: var(--deco-sm);
+  flex: none;
+  color: var(--accent);
+  opacity: 0.6;
+}
+
+.complete-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.complete-title {
+  font-family: var(--font-title);
+  font-size: var(--fs-2xl);
+  line-height: 1.3;
+}
+
+.complete-text {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.complete-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+
+.category-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.category-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 0 var(--space-1);
+}
+
+.category-title {
+  font-family: var(--font-title);
+  font-size: var(--fs-xl);
+  letter-spacing: 0.04em;
+}
+
+.category-count {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.category-rule {
+  flex: 1;
+  height: var(--hairline);
+  background: var(--line);
+}
+
+.proposal-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.proposal-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-soft);
+  transition:
+    opacity var(--transition),
+    border-color var(--transition),
+    background var(--transition);
+}
+
+.proposal-card.is-approved {
+  border-color: var(--line-success);
+  background:
+    linear-gradient(90deg, var(--success-soft), transparent 18%),
+    var(--panel-strong);
+}
+.proposal-card.is-rejected {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background:
+    linear-gradient(90deg, var(--danger-soft), transparent 18%),
+    var(--panel-strong);
+}
+
+.proposal-card.is-rejected .proposal-name {
+  color: var(--text-soft);
+}
+
+.proposal-card.is-busy {
+  border-color: var(--accent-line);
+}
+
+.proposal-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.proposal-name {
+  font-family: var(--font-title);
+  font-size: var(--fs-xl);
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  margin-right: auto;
+}
+
+.proposal-summary {
+  color: var(--text-soft);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+}
+
+.proposal-detail {
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.85;
+  white-space: pre-wrap;
+}
+
+.proposal-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--accent-softer);
+}
+
+.proposal-field-label {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+}
+
+.proposal-field-value {
+  color: var(--text-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.proposal-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-top: var(--space-1);
+}
+
+.proposal-resolved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  border-radius: var(--radius-xs);
+}
+
+.proposal-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.proposal-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent-deep);
+  font-size: var(--fs-sm);
+}

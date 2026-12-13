@@ -1,0 +1,261 @@
+@media (max-width: 1180px) {
+  .lore-layout {
+    grid-template-columns: var(--lore-cat-w-md) var(--lore-list-w-md) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  .writing-grid {
+    grid-template-columns: var(--chapter-rail-w) minmax(0, 1fr);
+  }
+
+  .writing-grid > .writing-assistant-rail {
+    display: none;
+  }
+
+  .mobile-rail-btn {
+    display: inline-flex;
+  }
+
+  .lore-layout {
+    grid-template-columns: var(--lore-cat-w-md) minmax(0, 1fr);
+  }
+
+  .lore-detail-panel {
+    display: none;
+  }
+  .lore-detail-panel.is-open {
+    display: flex;
+    position: fixed;
+    top: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
+    z-index: 60;
+    width: min(var(--detail-drawer-w), calc(100vw - var(--space-7)));
+    border: var(--hairline) solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lift);
+  }
+
+  .lore-detail-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: var(--scrim);
+    backdrop-filter: blur(var(--scrim-blur));
+    -webkit-backdrop-filter: blur(var(--scrim-blur));
+  }
+}
+
+@media (max-width: 980px) {
+  .brand-sub {
+    display: none;
+  }
+
+  .book-title {
+    max-width: var(--book-title-max-sm);
+  }
+
+  .shelf-hero {
+    grid-template-columns: 1fr;
+    padding: var(--space-6);
+  }
+
+  .hero-art {
+    min-height: 0;
+  }
+
+  .hero-art-deco {
+    width: var(--deco-art-sm);
+    height: var(--deco-art-sm);
+  }
+
+  .settings-layout,
+  .newbook-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-form {
+    order: 1;
+  }
+
+  .settings-intro {
+    order: 2;
+  }
+
+  .settings-layout > .shortcuts-card {
+    order: 3;
+  }
+
+  .settings-intro .deco {
+    width: var(--deco-xs-sm);
+    height: var(--deco-xs-sm);
+  }
+
+  .toolbar-actions .btn-optional {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .topbar {
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+
+  .topbar-divider {
+    display: none;
+  }
+
+  .book-genre {
+    display: none;
+  }
+
+  .topbar-nav {
+    margin-left: 0;
+    gap: 0;
+  }
+
+  .nav-link {
+    padding: 0 var(--space-2);
+    font-size: var(--fs-xs);
+  }
+
+  .ai-chip {
+    padding: 0 var(--space-2);
+  }
+
+  .writing-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .writing-grid > .chapter-rail {
+    display: none;
+  }
+
+  .lore-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .lore-categories {
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: var(--space-1) var(--space-2);
+    align-self: start;
+  }
+
+  .lore-categories-title {
+    display: none;
+  }
+
+  .category-btn {
+    width: auto;
+    flex: none;
+    min-height: var(--control-h-sm);
+    padding: 0 var(--space-3);
+  }
+
+  .category-btn .category-count {
+    margin-left: var(--space-1);
+  }
+
+  .paper-inner {
+    padding: var(--space-6) var(--space-5) var(--space-8);
+  }
+
+  .chapter-title {
+    font-size: var(--fs-section);
+  }
+
+  .proposal-fields,
+  .lore-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .empty-shelf,
+  .framework-empty {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    padding: var(--space-6);
+  }
+
+  .empty-shelf .empty-deco {
+    width: var(--deco-md);
+    height: var(--deco-md);
+  }
+
+  .approval-complete {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .complete-deco {
+    width: var(--deco-xxs);
+    height: var(--deco-xxs);
+  }
+}
+
+@media (max-width: 640px) {
+  .app-frame {
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .topbar {
+    min-height: var(--space-8);
+  }
+
+  .brand-name {
+    font-size: var(--fs-lg);
+  }
+
+  .book-title {
+    max-width: var(--book-title-max-xs);
+    font-size: var(--fs-base);
+  }
+
+  .ai-chip span:not(.status-dot) {
+    display: none;
+  }
+
+  .shelf-hero,
+  .newbook-form-panel,
+  .newbook-preview,
+  .settings-card,
+  .settings-intro,
+  .settings-form {
+    padding: var(--space-5);
+  }
+
+  .page-title {
+    font-size: var(--fs-section);
+  }
+
+  .hero-title {
+    font-size: var(--fs-hero-sm);
+  }
+
+  .book-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid .span-2 {
+    grid-column: auto;
+  }
+
+  .chapter-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .toolbar-primary {
+    margin-left: auto;
+  }
+}

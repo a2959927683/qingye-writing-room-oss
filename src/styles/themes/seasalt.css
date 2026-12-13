@@ -1,0 +1,160 @@
+:root[data-theme="seasalt"] {
+  --bg-image: linear-gradient(150deg, #ecf5f4 0%, #d2eded 48%, #93c4ca 100%);
+  --bg-image-phone: linear-gradient(150deg, #ecf5f4 0%, #d2eded 48%, #93c4ca 100%);
+  --bg-fallback: #eef5f8;
+  --bg-veil: rgba(238, 245, 248, 0.22);
+
+  --panel: rgba(255, 255, 255, 0.54);
+  --panel-strong: rgba(255, 255, 255, 0.92);
+  --panel-solid: #fff;
+  --panel-muted: rgba(255, 255, 255, 0.72);
+  --panel-input: rgba(255, 255, 255, 0.9);
+  --panel-sheet: rgba(255, 255, 255, 0.65);
+  --panel-form: rgba(255, 255, 255, 0.89);
+  --glass-blur: 24px;
+  --sheet-blur: var(--glass-blur);
+  --glass-saturate: 1.4;
+  --glass-edge: rgba(255, 255, 255, 0.75);
+
+  --text: #22323c;
+  --text-soft: #3d4e58;
+  --muted: #405866;
+  --muted-strong: #354b57;
+  --muted-faint: #4d6371;
+  --muted-glass: #2f4552;
+  --muted-glass-strong: #243943;
+  --danger-glass: #793f48;
+  --accent: #255f6e;
+  --accent-fill: #2f7f8f;
+  --accent-fill-hover: #266b79;
+  --accent-deep: #1f5361;
+  --accent-muted: #496b74;
+  --accent-ink: #fff;
+  --accent-soft: rgba(60, 154, 165, 0.14);
+  --accent-softer: rgba(60, 154, 165, 0.08);
+  --accent-tint: #e0f0f2;
+  --accent-line: rgba(47, 127, 143, 0.32);
+  --disabled-bg: #e8eff1;
+  --annot: #c49a5a;
+  --annot-soft: rgba(214, 182, 128, 0.2);
+  --annot-line: rgba(196, 154, 90, 0.42);
+
+  --line: rgba(46, 85, 104, 0.19);
+  --line-strong: rgba(46, 85, 104, 0.31);
+  --line-faint: rgba(46, 85, 104, 0.12);
+  --line-success: rgba(46, 104, 83, 0.29);
+  --line-warning: rgba(116, 80, 32, 0.31);
+  --line-danger: rgba(139, 64, 74, 0.3);
+  --scrim: rgba(34, 50, 60, 0.28);
+  --sheen: rgba(255, 255, 255, 0.65);
+  --focus-soft: rgba(44, 114, 128, 0.15);
+
+  --success: #2e6853;
+  --success-soft: #e2f1e9;
+  --warning: #745020;
+  --warning-soft: #f5ecdd;
+  --danger: #8b404a;
+  --danger-soft: #f6e7e9;
+  --danger-hover: #efdadf;
+  --focus: #256777;
+  --focus-ring: 0 0 0 3px rgba(44, 114, 128, 0.25);
+
+  --shadow: 0 12px 40px rgba(40, 90, 120, 0.1);
+  --shadow-lift: 0 20px 54px rgba(40, 90, 120, 0.15);
+  --shadow-soft: 0 4px 14px rgba(40, 90, 120, 0.1);
+  --shadow-accent: 0 6px 18px rgba(47, 127, 143, 0.24);
+  --shadow-accent-lift: 0 10px 24px rgba(47, 127, 143, 0.28);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.56);
+
+  --radius: 20px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --radius-xs: 8px;
+  --font-title: var(--font-sans);
+  --font-body: var(--font-sans);
+  --font-ui: var(--font-sans);
+  --title-weight: 300;
+  --title-tracking: 0.12em;
+  --fs-chapter-title: 36px;
+  --body-weight: 400;
+  --body-leading: 2;
+  --write-animation: seasalt-mist;
+  --write-duration: 900ms;
+  --write-ink: var(--accent);
+  --write-blur: 4px;
+  --caret-color: #3c9aa5;
+  --caret-animation: seasalt-caret;
+  --caret-easing: ease-in-out;
+  --caret-duration: 1.6s;
+  --wave-glow: radial-gradient(ellipse 60% 50% at 85% 10%, rgba(255, 255, 255, 0.42), transparent 70%);
+  --wave-duration: 7s;
+  --tag-prewrite-bg: var(--accent-soft);
+  --tag-prewrite-fg: var(--accent-deep);
+  --tag-improv-bg: var(--warning-soft);
+  --tag-improv-fg: var(--warning);
+  --banner-auto-accept-bg: var(--success-soft);
+  --banner-auto-accept-fg: var(--success);
+  --workflow-bar-bg: var(--panel-strong);
+  --workflow-bar-fg: var(--text);
+  --workflow-step-active: var(--accent);
+  --workflow-step-done: var(--success);
+  --freedom-tight: var(--muted-strong);
+  --freedom-medium: var(--accent);
+  --freedom-loose: var(--warning);
+}
+
+:root[data-theme="seasalt"] body {
+  isolation: isolate;
+}
+
+:root[data-theme="seasalt"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--wave-glow);
+  opacity: 0.56;
+  animation: seasalt-wave var(--wave-duration) ease-in-out infinite;
+}
+
+:root[data-theme="seasalt"] :is(.glass, .glass-strong) {
+  border-color: var(--glass-edge);
+}
+
+:root[data-theme="seasalt"] ::highlight(chapter-review-annotation) {
+  text-decoration: underline wavy var(--annot);
+}
+
+:root[data-theme="seasalt"] .chapter-review {
+  border-block-start: var(--hairline) solid var(--annot-line);
+}
+
+
+:root[data-theme="seasalt"] .chapter-review__heading {
+  font-weight: var(--title-weight);
+  letter-spacing: var(--title-tracking);
+}
+
+@keyframes seasalt-wave {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 0.34; }
+}
+
+@keyframes seasalt-mist {
+  from {
+    opacity: 0;
+    filter: blur(var(--write-blur));
+    color: var(--write-ink);
+  }
+
+  to {
+    opacity: 1;
+    filter: none;
+    color: inherit;
+  }
+}
+
+@keyframes seasalt-caret {
+  50% { opacity: 0.25; }
+}

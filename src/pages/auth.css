@@ -1,0 +1,207 @@
+.auth-shell {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--page-pad);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-7) var(--space-6) var(--space-6);
+  border-radius: calc(var(--radius) + 4px);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+}
+
+.auth-brand-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  border: var(--hairline) solid var(--accent-line);
+  color: var(--accent-deep);
+}
+
+.auth-brand-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-2xl);
+  font-weight: var(--title-weight);
+  color: var(--text);
+  letter-spacing: 0.04em;
+}
+
+.auth-brand-sub {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted-strong);
+  line-height: 1.5;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-muted);
+}
+
+.auth-tab {
+  min-height: var(--control-h);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--transition), color var(--transition), box-shadow var(--transition);
+}
+
+.auth-tab.is-active {
+  background: var(--panel-strong);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-soft);
+}
+
+.auth-first-tip {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.auth-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted-strong);
+}
+
+.auth-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-password-wrap .input {
+  width: 100%;
+  padding-right: 60px;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  right: var(--space-1);
+  min-inline-size: var(--control-h);
+  min-block-size: var(--control-h);
+  border: none;
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: var(--fs-xs);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.auth-password-toggle:hover {
+  color: var(--text);
+  background: var(--panel-muted);
+}
+
+.auth-error {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid var(--line-danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.auth-submit {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  font-size: var(--fs-base);
+}
+
+.auth-foot {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.topbar-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-inline: var(--space-3) var(--space-1);
+  border-radius: var(--radius-pill);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-strong);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.topbar-user-pill > span {
+  max-inline-size: min(9em, 25vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-logout-btn {
+  min-inline-size: var(--control-h);
+  min-block-size: var(--control-h);
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: var(--fs-xs);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.topbar-logout-btn:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}

@@ -1,0 +1,151 @@
+:root[data-theme="ink"] {
+  color-scheme: light;
+  --bg-image: linear-gradient(156deg, #ebe9df 0%, #cedbd6 55%, #98aba8 100%);
+  --bg-image-phone: linear-gradient(156deg, #ebe9df 0%, #cedbd6 55%, #98aba8 100%);
+  --bg-fallback: #ffffff;
+  --bg-veil: rgba(255, 255, 255, 0.14);
+
+  --panel: rgba(255, 255, 255, 0.68);
+  --panel-strong: rgba(255, 255, 255, 0.95);
+  --panel-solid: #ffffff;
+  --panel-muted: rgba(255, 255, 255, 0.78);
+  --panel-input: rgba(255, 255, 255, 0.95);
+  --panel-sheet: var(--panel);
+  --panel-form: rgba(255, 255, 255, 0.91);
+  --glass-blur: 6px;
+  --glass-saturate: 1;
+  --sheet-blur: var(--glass-blur);
+
+  --text: #1d2326;
+  --text-soft: #303b41;
+  --ink-muted-paper: #576066;
+  --muted: var(--ink-muted-paper);
+  --muted-strong: #39444a;
+  --muted-faint: #384348;
+  --muted-glass: var(--muted-faint);
+  --muted-glass-strong: var(--muted-strong);
+  --danger-glass: #6b2635;
+  --accent: #2e4e5e;
+  --accent-deep: #233d4a;
+  --accent-muted: #49616c;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(46, 78, 94, 0.12);
+  --accent-softer: rgba(46, 78, 94, 0.055);
+  --accent-tint: #e5ecef;
+  --disabled-bg: #e7ebed;
+  --accent-line: rgba(46, 78, 94, 0.34);
+  --annot: var(--accent);
+  --annot-soft: var(--accent-softer);
+  --annot-line: var(--accent-line);
+
+  --line: rgba(29, 35, 38, 0.14);
+  --line-strong: rgba(29, 35, 38, 0.25);
+  --line-faint: rgba(29, 35, 38, 0.08);
+  --line-success: rgba(46, 88, 69, 0.28);
+  --line-warning: rgba(112, 76, 33, 0.28);
+  --line-danger: rgba(126, 48, 60, 0.28);
+  --scrim: rgba(29, 35, 38, 0.32);
+  --sheen: rgba(255, 255, 255, 0.42);
+  --focus-soft: var(--accent-soft);
+
+  --success: #2e5845;
+  --success-soft: #e9efeb;
+  --warning: #704c21;
+  --warning-soft: #f0ebe4;
+  --danger: #7e303c;
+  --danger-soft: #f4e9eb;
+  --danger-hover: #ebdce0;
+  --focus: var(--accent);
+
+  --shadow: 0 6px 24px rgba(29, 35, 38, 0.07);
+  --shadow-lift: 0 12px 30px rgba(29, 35, 38, 0.12);
+  --shadow-soft: 0 2px 10px rgba(29, 35, 38, 0.06);
+  --shadow-accent: 0 3px 12px rgba(46, 78, 94, 0.12);
+  --shadow-accent-lift: 0 6px 14px rgba(46, 78, 94, 0.18);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --focus-ring: 0 0 0 3px rgba(46, 78, 94, 0.24);
+
+  --radius: 0;
+  --radius-md: var(--radius);
+  --radius-sm: var(--radius);
+  --radius-xs: var(--radius);
+  --radius-2xs: var(--radius);
+  --radius-pill: var(--radius);
+  --font-title: var(--font-kai);
+  --font-body: var(--font-serif);
+  --font-ui: var(--font-serif);
+  --title-tracking: 0.07em;
+  --body-size: 18px;
+  --body-leading: 2.15;
+  --fs-chapter-title: clamp(36px, 7vw, 48px);
+
+  --write-ink: var(--text);
+  --write-animation: ink-settle;
+  --write-easing: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --write-duration: 850ms;
+  --write-blur: 5px;
+  --write-blur-mid: 1px;
+  --ink-blot-spread: 0.36em;
+  --caret-color: var(--text);
+  --caret-w: var(--hairline);
+  --caret-duration: 1.2s;
+  --tag-prewrite-bg: var(--accent-soft);
+  --tag-prewrite-fg: var(--accent-deep);
+  --tag-improv-bg: var(--warning-soft);
+  --tag-improv-fg: var(--warning);
+  --banner-auto-accept-bg: var(--success-soft);
+  --banner-auto-accept-fg: var(--success);
+  --workflow-bar-bg: var(--panel-strong);
+  --workflow-bar-fg: var(--text);
+  --workflow-step-active: var(--accent);
+  --workflow-step-done: var(--success);
+  --freedom-tight: var(--muted-strong);
+  --freedom-medium: var(--accent);
+  --freedom-loose: var(--warning);
+}
+
+:root[data-theme="ink"] :is(.page, .glass) {
+  --muted: var(--muted-glass);
+}
+
+:root[data-theme="ink"] :is(.glass-strong, .paper, .reading-paper) {
+  --muted: var(--ink-muted-paper);
+}
+:root[data-theme="ink"] :is(
+  .brand-mark, .back-link, .settings-btn, .book-index, .new-book-tile-icon,
+  .settings-point-num, .protocol-icon, .context-head-icon, .status-dot, .spinner
+) {
+  border-radius: var(--radius);
+}
+
+:root[data-theme="ink"] :is(.chapter-title, .reading-title) {
+  font-size: var(--fs-chapter-title);
+  overflow-wrap: anywhere;
+}
+
+@property --ink-blot-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+:root[data-theme="ink"] .draft-body.is-writing .draft-char {
+  -webkit-text-stroke-width: var(--ink-blot-width, 0px);
+}
+
+@keyframes ink-settle {
+  from {
+    opacity: 0.25;
+    --ink-blot-width: var(--ink-blot-spread);
+    filter: blur(var(--write-blur));
+    color: var(--write-ink);
+  }
+  65% {
+    filter: blur(var(--write-blur-mid));
+  }
+  to {
+    opacity: 1;
+    --ink-blot-width: 0px;
+    filter: none;
+    color: inherit;
+  }
+}

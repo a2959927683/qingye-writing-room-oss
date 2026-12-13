@@ -1,0 +1,100 @@
+::highlight(lore-mentions) {
+  text-decoration: underline dotted var(--accent-deep);
+}
+
+.lore-inline-mention {
+  border: none;
+  padding-inline: var(--space-1);
+  min-block-size: var(--control-h);
+  min-inline-size: var(--control-h);
+  color: var(--accent-deep);
+  background: transparent;
+  font: inherit;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+.lore-reference-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lore-reference-controls .input,
+.lore-reference-controls .select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.lore-reference-controls .btn,
+.lore-reference-panel .lore-mini-item {
+  min-block-size: var(--control-h);
+  min-inline-size: var(--control-h);
+}
+
+.lore-reference-item {
+  padding: var(--space-3);
+  border-block-end: var(--hairline) solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.lore-reference-item dl {
+  margin: 0;
+}
+
+.lore-reference-item dd {
+  margin-inline: 0;
+}
+
+.lore-reference-item p {
+  white-space: pre-wrap;
+}
+
+.lore-corrupt-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+}
+
+.lore-corrupt-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--line-warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.lore-corrupt-id {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.lore-corrupt-details > summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-h);
+}
+
+.lore-corrupt-raw {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--panel-strong);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: var(--leading-tight);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.writing-reference-search {
+  margin: var(--space-2) var(--space-3);
+  width: auto;
+  flex: none;
+}

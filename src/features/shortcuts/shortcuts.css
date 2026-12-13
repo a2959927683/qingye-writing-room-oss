@@ -1,0 +1,110 @@
+.shortcuts-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.shortcuts-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.shortcuts-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.shortcuts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.shortcuts-table th,
+.shortcuts-table td {
+  padding: var(--space-3) var(--space-2);
+  border-bottom: var(--hairline) solid var(--line-faint);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.shortcuts-table th {
+  color: var(--muted-strong);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  border-bottom-color: var(--line);
+}
+
+.shortcuts-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.shortcuts-cell-label {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.shortcuts-cell-keys,
+.shortcuts-cell-scope {
+  white-space: nowrap;
+}
+
+.shortcut-kbd {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--key-mask-h);
+  padding: var(--gap-hair) var(--space-2);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--panel-solid);
+  color: var(--accent-deep);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  box-shadow: var(--shadow-inset);
+}
+
+.shortcuts-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.shortcuts-mobile-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-form);
+  min-width: 0;
+}
+
+.shortcuts-mobile-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.shortcuts-mobile-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 48rem) {
+  .shortcuts-table-wrap {
+    display: none;
+  }
+
+  .shortcuts-mobile-list {
+    display: flex;
+  }
+}

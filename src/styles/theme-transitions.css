@@ -1,0 +1,44 @@
+:root[data-theme] .draft-char {
+  animation: var(--write-animation) var(--write-duration) var(--write-easing) both;
+}
+
+:root[data-theme] .draft-char[data-settled="true"] {
+  animation-delay: var(--write-settled-delay);
+}
+
+:root[data-theme] .draft-caret {
+  background-color: var(--caret-color);
+  animation: var(--caret-animation) var(--caret-duration) var(--caret-easing) infinite;
+}
+
+:root[data-theme] .btn-primary:not(:disabled, [aria-disabled="true"]) {
+  --btn-bg: var(--accent-fill);
+}
+
+:root[data-theme] .btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  --btn-bg: var(--accent-fill-hover);
+}
+
+:root[data-theme]:not([data-theme="meadow"]) :is(
+  .page-title, .section-title, .empty-title, .modal-title, .brand-name,
+  .book-title, .hero-title, .hero-art-title, .book-card-title, .test-latency,
+  .preview-title, .seed-count, .complete-title, .category-title, .proposal-name,
+  .lore-list-title, .lore-detail-title, .lore-empty-detail-title, .part-title, .rail-title,
+  .chapter-title, .drawer-title, .memory-detail-title, .memory-strip-title,
+  .context-head-title, .context-group-title, .reading-title
+) {
+  font-weight: var(--title-weight);
+  letter-spacing: var(--title-tracking);
+}
+
+:root[data-theme] :is(.tiptap, .draft-body, .reading-prose) {
+  font-weight: var(--body-weight);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root *, :root *::before, :root *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

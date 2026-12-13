@@ -1,0 +1,142 @@
+.genre-manager-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.genre-manager-item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-muted);
+}
+
+.genre-manager-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.genre-manager-item-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.genre-manager-item-meta {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  line-height: var(--leading-snug);
+}
+
+.genre-manager-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.genre-manager-actions .btn,
+.genre-manager-form .btn,
+.genre-manager-form .input,
+.genre-manager-form .select {
+  min-height: var(--control-h);
+}
+
+.genre-manager-form .input,
+.genre-manager-form .select {
+  min-width: 0;
+}
+
+.genre-manager-actions .btn,
+.genre-manager-form .btn {
+  min-width: var(--control-h);
+}
+
+.genre-manager-form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.genre-manager-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.genre-manager-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  cursor: pointer;
+}
+
+.genre-manager-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.genre-manager-subsection {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--hairline) solid var(--line);
+  background: var(--panel-muted);
+  min-width: 0;
+}
+
+.genre-manager-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.genre-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.genre-field-row-type {
+  min-width: 0;
+}
+
+.genre-manager-form .genre-field-remove {
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.genre-field-lock {
+  min-width: var(--control-h);
+  text-align: center;
+}
+
+@media (width < 640px) {
+  .genre-manager-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .genre-field-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .genre-field-row-label {
+    flex: 1 1 100%;
+  }
+
+  .genre-field-row-type {
+    flex: 1 1 auto;
+  }
+}

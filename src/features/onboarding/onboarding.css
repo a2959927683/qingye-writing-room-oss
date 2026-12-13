@@ -1,0 +1,127 @@
+.empty-shelf-onboarding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-7);
+  min-width: 0;
+}
+
+.onboarding-hero {
+  display: grid;
+  grid-template-columns: var(--deco-empty-lg) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: center;
+}
+
+.onboarding-hero .empty-deco {
+  width: var(--deco-empty-lg);
+  height: var(--deco-empty-lg);
+}
+
+.onboarding-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.onboarding-modes-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.onboarding-modes-title {
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+
+.onboarding-modes-sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--leading-tight);
+}
+
+.onboarding-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.onboarding-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-soft);
+  min-width: 0;
+}
+
+.onboarding-mode-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.onboarding-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-badge);
+  height: var(--icon-badge);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  flex: none;
+}
+
+.onboarding-mode-name {
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  color: var(--text);
+}
+
+.onboarding-mode-desc {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--leading-note);
+  overflow-wrap: anywhere;
+}
+
+.onboarding-mode-foot {
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+@media (max-width: 56rem) {
+  .onboarding-mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .empty-shelf-onboarding {
+    padding: var(--space-5);
+  }
+
+  .onboarding-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .onboarding-hero .empty-deco {
+    width: var(--deco-md);
+    height: var(--deco-md);
+  }
+
+  .onboarding-primary-actions .btn {
+    width: 100%;
+  }
+}

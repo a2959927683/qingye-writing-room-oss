@@ -1,0 +1,106 @@
+.story-line-trigger {
+  --btn-inset-y: var(--space-2);
+  --btn-inset-x: 0px;
+  --btn-radius: var(--radius-pill);
+  --btn-border: var(--line);
+  --btn-bg: color-mix(in srgb, var(--panel-strong) 45%, transparent);
+  min-inline-size: var(--control-h);
+  min-block-size: var(--control-h);
+  max-inline-size: var(--space-9);
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: var(--fs-xs);
+}
+
+.topbar .btn.btn-quiet.story-line-trigger:hover:not(:disabled),
+.story-line-trigger:hover:not(:disabled) {
+  --btn-border: var(--accent-line);
+  --btn-bg: var(--accent-softer);
+  background: transparent;
+  color: var(--text);
+}
+
+.story-line-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-line-panel,
+.story-line-form,
+.story-line-list,
+.story-line-row,
+.story-line-notice {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-2);
+}
+
+.story-line-panel,
+.story-line-notice {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.story-line-panel {
+  padding: var(--space-4);
+}
+
+.story-line-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-line-row {
+  padding-block: var(--space-3);
+  border-block-end: var(--hairline) solid var(--line);
+}
+
+.story-line-row p {
+  font-size: var(--fs-sm);
+  color: var(--muted-strong);
+}
+
+.story-line-row p,
+.story-line-panel p,
+.story-line-notice p {
+  margin: 0;
+}
+
+.story-line-current {
+  margin-inline-start: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--accent-deep);
+}
+
+.story-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.story-line-actions button,
+.story-line-form input {
+  min-inline-size: var(--control-h);
+  min-block-size: var(--control-h);
+}
+
+.story-line-notice {
+  padding: var(--space-3);
+  background: var(--panel-solid);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.story-line-error,
+.story-line-delete {
+  color: var(--danger);
+}
+
+.story-line-delete {
+  --btn-bg: var(--danger-soft);
+}

@@ -1,0 +1,31 @@
+.paste-outline-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.paste-outline-textarea {
+  min-height: var(--editor-min-h);
+  font-family: var(--font-body);
+  line-height: var(--leading-note);
+}
+
+.paste-outline-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.paste-outline-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 36rem) {
+  .paste-outline-result-actions .btn {
+    width: 100%;
+  }
+}

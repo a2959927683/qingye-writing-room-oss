@@ -1,0 +1,27 @@
+.presence-region {
+  bottom: calc(var(--control-h) + var(--space-5) + env(safe-area-inset-bottom));
+}
+
+.presence-notice {
+  flex-direction: column;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.presence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.presence-other-draft {
+  inline-size: 100%;
+  min-block-size: var(--control-h);
+  font: inherit;
+  color: var(--text);
+}
+
+.presence-chat {
+  display: contents;
+}
