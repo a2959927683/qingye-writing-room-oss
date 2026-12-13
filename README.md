@@ -6,6 +6,15 @@
 
 [快速开始](#快速开始) · [从开书到成书](#从开书到成书) · [模型与数据](#模型与数据) · [开发与目录](#开发与目录) · [更新日志](CHANGELOG.md)
 
+## 文档导航
+
+[完整使用手册](docs/README.md) · [第一次使用](docs/getting-started.md) · [安装与排查](docs/setup.md)
+
+- **写作与版本**：[书架、框架与写作室](docs/writing-room.md) · [存档、剧情线与对比](docs/versions.md)
+- **长篇管理**：[资料、记忆与连续性](docs/world-and-continuity.md) · [系列共享设定](docs/world-and-continuity.md#系列共享设定与独立卡) · [洞察与检查](docs/insights.md)
+- **AI 与参考**：[模型设置](docs/model-setup.md) · [AI 写作与审阅](docs/ai-writing.md) · [拆书库](docs/reference-library.md)
+- **设置与交稿**：[文体和本书设置](docs/settings-and-templates.md) · [导出与备份](docs/export-and-backup.md)
+
 ## 快速开始
 
 ### Windows x64 安装版
