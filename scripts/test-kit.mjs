@@ -72,7 +72,7 @@ export async function sandbox(run, { transport = async () => { throw Error("Netw
     globalThis.fetch = original;
     // Never remove a supplied path, symlink or project directory.
     if (path.dirname(dir) === parent && /^qingye-fixture-[a-z0-9]{6}$/i.test(path.basename(dir)) &&
-        await realpath(dir) === dir) await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+        await realpath(dir) === dir) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 160 });
   }
 }
 

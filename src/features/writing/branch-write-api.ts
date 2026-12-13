@@ -21,7 +21,7 @@ export async function fetchBranchSession(
 export async function startBranchWriteApi(
   bookId: string,
   chapterId: string,
-  options: { confirm?: boolean; fresh?: boolean } = {},
+  options: { confirm?: boolean; finishPrevious?: string; fresh?: boolean } = {},
   lineId?: string,
 ): Promise<StartWritingResponse & { session?: BranchWriteSessionView; lineId?: string }> {
   const qs = lineId ? `?line=${encodeURIComponent(lineId)}` : "";

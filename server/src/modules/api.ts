@@ -2831,7 +2831,7 @@ export function createApi(): Hono {
     const result = await startChapterBranchWrite(
       bookId,
       chapterId,
-      { confirm: body.confirm === true, fresh: body.fresh === true, deviceId },
+      { confirm: body.confirm === true, finishPrevious: stringField(body, "finishPrevious"), fresh: body.fresh === true, deviceId },
       lineId,
     );
     return c.json(result);

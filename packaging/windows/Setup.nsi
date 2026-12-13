@@ -136,6 +136,50 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; All switches stay on the same volume. Never copy/overwrite a destination or schedule a reboot move.
+; A newly exited Windows process or file scanner can briefly retain an image/directory handle.
+; Keep the original Win32 error, retry only temporary contention, and return an ordinary NSIS error on exhaustion.
+Var MoveFailure
+Var MovePhase
+Function MoveWithRetry
+  StrCpy $9 0
+  move_try:
+    IntOp $9 $9 + 1
+    System::Call 'kernel32::MoveFileW(w r5, w r6) i .r7 ?e'
+    Pop $8
+    ${If} $7 != 0
+      ClearErrors
+      Return
+    ${EndIf}
+    DetailPrint "文件切换 $MovePhase：Windows 错误 $8，第 $9 次尝试。"
+    ${If} $TestRoot != ""
+      FileOpen $4 "$TestRoot\installer-moves.log" a
+      FileSeek $4 0 END
+      FileWrite $4 "phase=$MovePhase win32=$8 attempt=$9$\r$\n"
+      FileClose $4
+    ${EndIf}
+    ${If} $8 == 5     ; ERROR_ACCESS_DENIED, including transient open images
+    ${OrIf} $8 == 32  ; ERROR_SHARING_VIOLATION
+    ${OrIf} $8 == 33  ; ERROR_LOCK_VIOLATION
+    ${OrIf} $8 == 170 ; ERROR_BUSY
+    ${OrIf} $8 == 303 ; ERROR_DELETE_PENDING
+    ${OrIf} $8 == 1224 ; ERROR_USER_MAPPED_FILE
+      ${If} $9 < 21
+        Sleep 250
+        Goto move_try
+      ${EndIf}
+    ${EndIf}
+    StrCpy $MoveFailure "（$MovePhase：Windows 错误 $8，共 $9 次尝试。）"
+    SetErrors
+FunctionEnd
+
+!macro move PHASE FROM TO
+  StrCpy $MovePhase "${PHASE}"
+  StrCpy $5 "${FROM}"
+  StrCpy $6 "${TO}"
+  Call MoveWithRetry
+!macroend
+
 Function RemoveKnownFiles
   !include "${CLEANUP}"
 FunctionEnd
@@ -174,16 +218,16 @@ Function CleanTransaction
     ; Old versions can contain differently named assets. Preserve unknown files, never delete a tree.
     System::Call 'kernel32::GetCurrentProcessId() i .r1'
     ClearErrors
-    Rename "$Tx" "$INSTDIR\.retained-$1"
+    !insertmacro move "retain" "$Tx" "$INSTDIR\.retained-$1"
     ${If} ${Errors}
-      !insertmacro fail 50 "无法清理安装暂存区，现有版本和书稿保持不变。请关闭占用文件的程序再试。"
+      !insertmacro fail 50 "无法清理安装暂存区，现有版本和书稿保持不变。$MoveFailure请关闭占用文件的程序再试。"
     ${EndIf}
   ${EndIf}
 FunctionEnd
 
 !macro recoveryCheck
   ${If} ${Errors}
-    !insertmacro fail 51 "无法完整恢复启动入口，已保留恢复记录与书稿。请退出青野并重新运行本安装包，不要手动移动目录。"
+    !insertmacro fail 51 "无法完整恢复启动入口，已保留恢复记录与书稿。请退出青野并重新运行本安装包，不要手动移动目录。$MoveFailure"
   ${EndIf}
 !macroend
 
@@ -204,13 +248,13 @@ Function RestorePrevious
   ${OrIf} $Prior == "none"
     ${If} ${FileExists} "$INSTDIR\app\.qingye-payload"
       ClearErrors
-      Rename "$INSTDIR\app" "$NewApp"
+      !insertmacro move "rollback-candidate" "$INSTDIR\app" "$NewApp"
       !insertmacro recoveryCheck
     ${EndIf}
   ${EndIf}
   ${If} ${FileExists} "$OldApp\.qingye-payload"
     ClearErrors
-    Rename "$OldApp" "$INSTDIR\app"
+    !insertmacro move "rollback-app" "$OldApp" "$INSTDIR\app"
     !insertmacro recoveryCheck
   ${EndIf}
   ${If} $Prior != "none"
@@ -230,7 +274,7 @@ Function RestorePrevious
   ${EndIf}
   ${If} ${FileExists} "$Tx\uninstall.old"
     ClearErrors
-    Rename "$Tx\uninstall.old" "$INSTDIR\Uninstall.exe"
+    !insertmacro move "rollback-uninstaller" "$Tx\uninstall.old" "$INSTDIR\Uninstall.exe"
     !insertmacro recoveryCheck
   ${EndIf}
   ${If} $PriorMenu == 0
@@ -260,14 +304,14 @@ Function RestorePrevious
   ${EndIf}
   !insertmacro recoveryCheck
   ClearErrors
-  Rename "$Tx\pending" "$Tx\restored"
+  !insertmacro move "rollback-journal" "$Tx\pending" "$Tx\restored"
   !insertmacro recoveryCheck
   Call CleanTransaction
 FunctionEnd
 
 !macro rollback CODE TEXT
   Call RestorePrevious
-  !insertmacro fail ${CODE} "${TEXT} 已撤销本次安装，书稿不会被删除。请退出青野并重试。"
+  !insertmacro fail ${CODE} "${TEXT} 已撤销本次安装，书稿不会被删除。$MoveFailure请退出青野并重试。"
 !macroend
 
 Section "青野写作室" Main
@@ -397,13 +441,13 @@ Section "青野写作室" Main
     !insertmacro fail 53 "安装记录校验失败，旧版本未改动。"
   ${EndIf}
   ClearErrors
-  Rename "$Tx\plan" "$Tx\pending"
+  !insertmacro move "prepare-journal" "$Tx\plan" "$Tx\pending"
   ${If} ${Errors}
-    !insertmacro fail 56 "无法保存安装状态，原版未改动。"
+    !insertmacro fail 56 "无法保存安装状态，原版未改动。$MoveFailure"
   ${EndIf}
   ${If} $Prior != "none"
     ClearErrors
-    Rename "$INSTDIR\app" "$OldApp"
+    !insertmacro move "backup-app" "$INSTDIR\app" "$OldApp"
     ${If} ${Errors}
       !insertmacro rollback 47 "旧版程序仍在使用。"
     ${EndIf}
@@ -414,19 +458,19 @@ Section "青野写作室" Main
     Quit
   ${EndIf}
   ClearErrors
-  Rename "$NewApp" "$INSTDIR\app"
+  !insertmacro move "activate-app" "$NewApp" "$INSTDIR\app"
   ${If} ${Errors}
     !insertmacro rollback 48 "无法切换到新版程序。"
   ${EndIf}
   ${If} $PriorUninstall == 1
     ClearErrors
-    Rename "$INSTDIR\Uninstall.exe" "$Tx\uninstall.old"
+    !insertmacro move "backup-uninstaller" "$INSTDIR\Uninstall.exe" "$Tx\uninstall.old"
     ${If} ${Errors}
       !insertmacro rollback 49 "无法备份原卸载程序。"
     ${EndIf}
   ${EndIf}
   ClearErrors
-  Rename "$Tx\uninstall.new" "$INSTDIR\Uninstall.exe"
+  !insertmacro move "activate-uninstaller" "$Tx\uninstall.new" "$INSTDIR\Uninstall.exe"
   ${If} ${Errors}
     !insertmacro rollback 49 "无法安装新的卸载入口。"
   ${EndIf}
@@ -470,7 +514,7 @@ Section "青野写作室" Main
     !insertmacro rollback 49 "未能登记程序版本。"
   ${EndIf}
   ClearErrors
-  Rename "$Tx\pending" "$Tx\committed"
+  !insertmacro move "commit-journal" "$Tx\pending" "$Tx\committed"
   ${If} ${Errors}
     !insertmacro rollback 49 "无法提交新版程序。"
   ${EndIf}

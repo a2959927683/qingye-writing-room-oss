@@ -3055,7 +3055,7 @@ function branchCallbacks(): BranchWriteCallbacks {
 export async function startChapterBranchWrite(
   bookId: string,
   chapterId: string,
-  options: { confirm?: boolean; fresh?: boolean; deviceId?: string } = {},
+  options: { confirm?: boolean; finishPrevious?: string; fresh?: boolean; deviceId?: string } = {},
   initialLineId: string = MAIN_LINE,
 ) {
   preemptBackgroundWrites(bookId, initialLineId, chapterId);

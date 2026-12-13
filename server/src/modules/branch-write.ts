@@ -213,7 +213,7 @@ export interface BranchWriteCallbacks {
 export async function startBranchChapterWrite(
   bookId: string,
   chapterId: string,
-  options: { confirm?: boolean; fresh?: boolean; deviceId?: string } = {},
+  options: { confirm?: boolean; finishPrevious?: string; fresh?: boolean; deviceId?: string } = {},
   initialLineId = MAIN_LINE,
   callbacks: BranchWriteCallbacks = {},
 ): Promise<(StartWritingResponse & { session?: BranchWriteSessionView; lineId?: string })> {
@@ -247,9 +247,24 @@ export async function startBranchChapterWrite(
   if (context.previous && context.previous.status !== "done") {
     const prevBody = await readChapterBody(bookId, context.previous.id, lineId);
     if (prevBody.text.trim()) {
-      const result = callbacks.finishPreviousChapterOnLine
-        ? await callbacks.finishPreviousChapterOnLine(bookId, lineId, context.previous.id, options.deviceId)
-        : { ...await withLineLock(bookId, lineId, () => finishChapter(bookId, context.previous!.id, lineId)), lineId };
+      const previous = context.previous;
+      const finishPrevious = [bookId, lineId, previous.id, prevBody.version, chapterId].join("/");
+      if (!options.confirm || options.finishPrevious !== finishPrevious) {
+        return {
+          ok: false, needsConfirm: true, finishPrevious,
+          message: `第 ${context.number - 1} 章「${previous.title}」有正文但还未写完，继续会先将该章标为写完并存档`,
+        };
+      }
+      const result = await withLineLock(bookId, lineId, async () => {
+        const current = chapterContext(await readFramework(bookId, lineId), chapterId).previous;
+        if (!current || current.id !== previous.id || current.status === "done" ||
+            (await readChapterBody(bookId, current.id, lineId)).version !== prevBody.version) {
+          throw new AppError("previous_changed", "上一章已变化，请核对后重新确认", 409);
+        }
+        return callbacks.finishPreviousChapterOnLine
+          ? await callbacks.finishPreviousChapterOnLine(bookId, lineId, previous.id, options.deviceId)
+          : { ...await finishChapter(bookId, previous.id, lineId), lineId };
+      });
       lineId = result.lineId;
       publish(bookId, "framework", { lineId, chapterId: context.previous.id, status: "done" });
       if (lineId !== initialLineId) {

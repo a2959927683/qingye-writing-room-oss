@@ -43,7 +43,7 @@ export function useWritingRoomContinuity({
   const [branchLiveText, setBranchLiveText] = useState("");
   const [branchError, setBranchError] = useState<string | null>(null);
   const [branchStarting, setBranchStarting] = useState(false);
-  const [branchConfirm, setBranchConfirm] = useState<{ message: string } | null>(null);
+  const [branchConfirm, setBranchConfirm] = useState<{ message: string; finishPrevious?: string; fresh?: boolean } | null>(null);
 
   const [syncStates, setSyncStates] = useState<ChapterSyncStateView[]>([]);
   const [fshMeta, setFshMeta] = useState<{ loaded: boolean; enabled: boolean; label: string; overdueCount: number }>({
@@ -193,7 +193,7 @@ export function useWritingRoomContinuity({
   );
 
   const startBranch = useCallback(
-    async (options: { confirm?: boolean; fresh?: boolean } = {}) => {
+    async (options: { confirm?: boolean; finishPrevious?: string; fresh?: boolean } = {}) => {
       if (!chapterId || !configured || branchStarting) return;
       setBranchStarting(true);
       setBranchError(null);
@@ -209,7 +209,7 @@ export function useWritingRoomContinuity({
         }
         if (!res.ok) {
           if (res.needsConfirm && res.message) {
-            setBranchConfirm({ message: `${res.message}。要接着写吗？` });
+            setBranchConfirm({ message: `${res.message}。要接着写吗？`, finishPrevious: res.finishPrevious, fresh: options.fresh });
             return;
           }
           setBranchError(res.error?.message || "启动边写边选失败");
@@ -280,8 +280,10 @@ export function useWritingRoomContinuity({
         <div className="conflict-banner" role="status">
           <span>{branchConfirm.message}</span>
           <span className="spacer" />
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => void startBranch({ confirm: true })}>
-            仍然接着写
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => void startBranch({
+            confirm: true, finishPrevious: branchConfirm.finishPrevious, fresh: branchConfirm.fresh,
+          })}>
+            {branchConfirm.finishPrevious ? "确认完稿并接着写" : "仍然接着写"}
           </button>
           <button type="button" className="btn btn-sm btn-quiet" onClick={() => setBranchConfirm(null)}>
             取消

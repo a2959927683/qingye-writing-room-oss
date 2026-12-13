@@ -105,7 +105,7 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [consistencyOpen, setConsistencyOpen] = useState(false);
   const [driftChapterId, setDriftChapterId] = useState<string | null>(null);
-  const [rewriteConfirm, setRewriteConfirm] = useState<{ chapterId: string; message: string } | null>(null);
+  const [rewriteConfirm, setRewriteConfirm] = useState<{ chapterId: string; message: string; finishPrevious?: string } | null>(null);
   const [rewriteConfirmBusy, setRewriteConfirmBusy] = useState(false);
   const [highlightedPartId, setHighlightedPartId] = useState<string | null>(null);
   const [selectedTechniqueIds, setSelectedTechniqueIds] = useState<string[]>([]);
@@ -1325,7 +1325,7 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
                 return;
               }
               if (res.needsConfirm && res.message) {
-                setRewriteConfirm({ chapterId: targetChId, message: `${res.message}。仍要按新章纲重写吗？` });
+                setRewriteConfirm({ chapterId: targetChId, finishPrevious: res.finishPrevious, message: `${res.message}。仍要按新章纲重写吗？` });
                 return;
               }
               showToast(res.error?.message || res.message || "无法按新章纲重写，请检查章纲或写作任务状态", "error");
@@ -1354,13 +1354,17 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
                   setRewriteConfirmBusy(true);
                   void api<StartWritingResponse>(`/api/books/${bookId}/chapters/${targetChId}/write`, {
                     method: "POST",
-                    body: JSON.stringify({ fresh: true, confirm: true }),
+                    body: JSON.stringify({ fresh: true, confirm: true, finishPrevious: rewriteConfirm.finishPrevious }),
                   })
                     .then((res) => {
                       if (!mountedRef.current) return;
                       if (res.ok) {
                         setRewriteConfirm(null);
                         navigate(`/books/${bookId}/write?chapter=${targetChId}`);
+                        return;
+                      }
+                      if (res.needsConfirm && res.message) {
+                        setRewriteConfirm({ chapterId: targetChId, finishPrevious: res.finishPrevious, message: `${res.message}。仍要按新章纲重写吗？` });
                         return;
                       }
                       setRewriteConfirm(null);
@@ -1376,7 +1380,7 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
                     });
                 }}
               >
-                {rewriteConfirmBusy ? "正在发起…" : "确认继续重写"}
+                {rewriteConfirmBusy ? "正在发起…" : rewriteConfirm.finishPrevious ? "确认完稿并重写" : "确认继续重写"}
               </button>
               <button
                 type="button"

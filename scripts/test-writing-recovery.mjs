@@ -6,6 +6,10 @@ import { fakeStream, sandbox, until } from "./test-kit.mjs";
 let calls = 0, hold;
 async function transport(input, init) {
   const body = await new Request(input, init).json();
+  if (body.messages?.at(-1)?.content?.includes("先按以上材料写这一章的前半段")) {
+    calls++;
+    return fakeStream('纸船到了岔口。<branch_choices>[{"title":"向东","summary":"东去"},{"title":"向西","summary":"西去"}]</branch_choices>');
+  }
   if (!body.messages?.at(-1)?.content?.includes("现在开始写这一章")) {
     return Response.json({ error: { message: "fixture ignores ancillary requests" } }, { status: 400 });
   }
@@ -197,4 +201,26 @@ await sandbox(async ({ api, sample, getDb, prewrite, batch }) => {
   }
   assert.equal(calls, initial + 3);
   console.log("ok: all three interrupted streams recover exactly once, preserving raw partial text");
+
+  for (const endpoint of ["write", "write-branch"]) {
+    const fixture = await sample(2);
+    const [first, next] = fixture.chapters;
+    const path = fixture.base + "/chapters/" + next + "/" + endpoint;
+    const start = calls;
+    await writeChapterBody(fixture.bookId, first, "第一版手稿", "main");
+    const notice = await api(path, { fresh: true });
+    assert.ok(notice.needsConfirm && notice.finishPrevious);
+    assert.ok((await api(path, { fresh: true, confirm: true })).needsConfirm);
+    await writeChapterBody(fixture.bookId, first, "第二版手稿", "main");
+    const revised = await api(path, { fresh: true, confirm: true, finishPrevious: notice.finishPrevious });
+    assert.ok(revised.needsConfirm && revised.finishPrevious !== notice.finishPrevious);
+    assert.equal(await status(fixture), "draft");
+    assert.equal(calls, start);
+    const accepted = await api(path, { fresh: true, confirm: true, finishPrevious: revised.finishPrevious });
+    assert.equal(accepted.ok, true);
+    assert.equal((await taskDone(fixture, "write")).status, "complete");
+    assert.equal(calls, start + 1);
+    assert.equal(await status(fixture), "done");
+    console.log("ok: fresh " + endpoint + " requires current previous-version confirmation and generates once");
+  }
 }, { transport });
