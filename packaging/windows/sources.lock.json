@@ -1,5 +1,5 @@
 {
-  "base": "6adc8dba3fbc490815aac3195ff2fad37833198e",
+  "base": "931af0cb791bcfdd790346f13d520c1d170fadc6",
   "node": {
     "f": "node-v24.24.0-win-x64.zip",
     "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
@@ -8,7 +8,11 @@
   "git": {
     "f": "MinGit-2.56.1.2-64-bit.zip",
     "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
-    "hash": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"
+    "hash": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+    "bytes": 52686313,
+    "entries": 335,
+    "unpackedBytes": 128228921,
+    "treeSha256": "a1c5d41a2565a12f834effc276f37579cb6e755f21fbf305d76e8571ce526c5e"
   },
   "nsis": {
     "f": "nsis-3.13.zip",

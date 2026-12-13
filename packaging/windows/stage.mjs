@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { join, resolve, basename, dirname, relative } from "node:path";
 import { createHash } from "node:crypto";
-const [build, nodeDir, nsis] = process.argv.slice(2);
+const [build, nodeDir, nsis, channel] = process.argv.slice(2);
+if (!["online","local"].includes(channel)) throw Error("Unknown packaging channel");
 const app = join(build, "app"), here = import.meta.dirname, notices = join(app,"notices");
 const utf8 = p => fs.readFileSync(p,"utf8");
 const load = p => JSON.parse(utf8(p));
@@ -66,6 +67,8 @@ for (const [dir,p] of Object.entries(packages)) {
     copy(dir,join(app,dir),src=>{
       if (basename(src)==="node_modules") return false; // nested packages are copied from the lock graph
       if (fs.lstatSync(src).isSymbolicLink()) throw Error("Unexpected dependency symlink");
+      // Archives sometimes contain their own test runners or editor history; neither belongs to the runtime.
+      if (/^(?:__tests__|tests?|fixtures?|browser-test|system-test|\.history)$|^test[._-]|\.test[.]/i.test(basename(src))) return false;
       return !/(\.d\.(?:ts|mts|cts)|\.map|\.tsbuildinfo)$/i.test(src);
     });
   }
@@ -101,10 +104,22 @@ for (const [dir,p] of Object.entries(packages)) {
 }
 save(join(notices,"packages.json"),JSON.stringify(table,null,2));
 save(join(notices,"npm-licenses.txt"),terms.join("\n\n"));
-const list = fs.readdirSync(app,{recursive:true});
+// Git binaries are installed by the end user's own HTTPS request in online mode. Only paths are compiled into NSIS.
+const gitTree = channel === "online" ? join(build,"git-cleanup-inventory") : join(app,"runtime","git");
+const treeRows = [];
+for (const name of fs.readdirSync(gitTree,{recursive:true})) {
+  const file = join(gitTree,name), st = fs.lstatSync(file);
+  if (st.isSymbolicLink()) throw Error("Unexpected Git symlink");
+  if (st.isFile()) treeRows.push([name.replaceAll("\\","/"),st.size,sha(fs.readFileSync(file))].join("\t"));
+}
+if (sha(treeRows.sort().join("\n")) !== lock.git.treeSha256) throw Error("Unexpected extracted MinGit file tree");
+console.log("Channel",channel,"verified MinGit inventory",treeRows.length,"files",lock.git.treeSha256);
+const roots = [[app,""]];
+if (channel === "online") roots.push([gitTree,join("runtime","git")]);
 const files = ["Qingye.exe",".qingye-payload"], dirs=[];
-for (const name of list) {
-  const file = join(app,name), st=fs.lstatSync(file);
+if (channel === "online") dirs.push(join("runtime","git"));
+for (const [root,prefix] of roots) for (const child of fs.readdirSync(root,{recursive:true})) {
+  const file = join(root,child), name = join(prefix,child), st=fs.lstatSync(file);
   if(st.isSymbolicLink() || /[\r\n"*?]/.test(name) || name.split("\\").some(s=>s===".." || s===".git")) throw Error("Unsafe packaged path "+name);
   if (/(^|\\)(?:\.env(?:$|\.)|\.npmrc|app\.db|id_rsa|an?swer\.key)/i.test(name)) throw Error("Unexpected mutable data "+name);
   if (st.isDirectory()) dirs.push(name);
@@ -116,4 +131,4 @@ const remove = files.sort().map(file=>'Delete "$R9\\'+esc(file)+'"');
 for(const dir of dirs.sort((a,b)=>b.length-a.length)) remove.push('RMDir "$R9\\'+esc(dir)+'"');
 remove.push('RMDir "$R9"');
 save(join(build,"remove-files.nsh"),"\uFEFF"+remove.join("\r\n")+"\r\n");
-console.log("Staged",runtime.size,"server dependencies;",table.length,"notice records;",files.length,"files; longest relative path",Math.max(...files.map(f=>f.length)));
+console.log("Staged",runtime.size,"server dependencies;",table.length,"notice records;",files.length,"allowlisted files; longest relative path",Math.max(...files.map(f=>f.length)));

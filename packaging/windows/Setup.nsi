@@ -25,7 +25,11 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 a2959927683"
 !define MUI_UNICON "${ICONFILE}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "把青野写作室装到这台电脑"
+!ifdef ONLINE_HELPER
+!define MUI_WELCOMEPAGE_TEXT "只为当前 Windows 用户安装，无需管理员权限。$\r$\n$\r$\n安装及升级时需从 GitHub 下载约 53 MB 的存档组件 MinGit。安装后，手写、存档和导出无需联网。$\r$\n$\r$\n更新前，请先保存正文，右键点击任务栏通知区域的青野叶子图标，选择「退出青野写作室」。$\r$\n$\r$\n安装后从开始菜单打开。首次使用时，请创建本机账号。手写不需要设置 AI。"
+!else
 !define MUI_WELCOMEPAGE_TEXT "只为当前 Windows 用户安装，无需管理员权限。$\r$\n$\r$\n程序和书稿分开保存。更新前，请先保存正文，右键点击任务栏通知区域的青野叶子图标，选择「退出青野写作室」。$\r$\n$\r$\n安装后从开始菜单打开。首次使用时，请创建本机账号。手写不需要设置 AI。"
+!endif
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "青野写作室已安装"
@@ -184,6 +188,43 @@ Function RemoveKnownFiles
   !include "${CLEANUP}"
 FunctionEnd
 
+!macro verifyTxOwner
+  ClearErrors
+  FileOpen $4 "$Tx\owned" r
+  FileSeek $4 0 END $6
+  FileSeek $4 0 SET
+  FileRead $4 $5
+  FileClose $4
+  ${If} ${Errors}
+  ${OrIf} $5 != "QingyeWritingRoom"
+  ${OrIf} $6 != 17
+    !insertmacro fail 42 "无法确认更新暂存目录的归属，未覆盖或清除现有文件。请保留原程序和书稿并检查安装目录。"
+  ${EndIf}
+!macroend
+
+!macro checkFloor
+  StrCpy $Floor "0.0.0.0"
+  StrCpy $4 "$LOCALAPPDATA\QingyeWritingRoom\.last-core-version"
+  ${If} $TestRoot != ""
+    StrCpy $4 "$TestRoot\Profile\.last-core-version"
+  ${EndIf}
+  ${If} ${FileExists} "$4"
+    !insertmacro readVersion "$4" $Floor
+    !insertmacro protectVersion "${VERSION}"
+  ${EndIf}
+!macroend
+
+; The helper holds this lease while it runs. If Setup is killed, a retry must not clean a live download.
+Function ReleaseFetchLock
+  ${If} ${FileExists} "$Tx\fetch.lock"
+    ClearErrors
+    Delete "$Tx\fetch.lock"
+    ${If} ${Errors}
+      !insertmacro fail 64 "上次安装仍在准备存档组件，或暂存文件被占用。旧程序与书稿未改动，请稍后重新运行本安装包。"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 ; Delete only the allowlisted payload. Do not recursively delete directories of uncertain provenance.
 Function CleanTransaction
   ${IfNot} ${FileExists} "$Tx\*.*"
@@ -199,6 +240,8 @@ Function CleanTransaction
     ${EndIf}
     Return
   ${EndIf}
+  !insertmacro verifyTxOwner
+  Call ReleaseFetchLock
   ${If} ${FileExists} "$NewApp\*.*"
     StrCpy $R9 "$NewApp"
     Call RemoveKnownFiles
@@ -323,22 +366,18 @@ Section "青野写作室" Main
   ${AndIfNot} ${FileExists} "$INSTDIR\app\.qingye-payload"
     !insertmacro fail 44 "安装位置未通过检查，未覆盖现有文件。"
   ${EndIf}
+  ; Rejected downgrades must not leave an unowned directory/lock after an uninstall. Check again under lock.
+  !insertmacro checkFloor
   CreateDirectory "$INSTDIR"
   !insertmacro guard
   StrCpy $Fault ""
   StrCpy $Tx "$INSTDIR\.qy-update"
   StrCpy $NewApp "$Tx\incoming"
   StrCpy $OldApp "$Tx\previous"
-  StrCpy $Floor "0.0.0.0"
-  StrCpy $4 "$LOCALAPPDATA\QingyeWritingRoom\.last-core-version"
   ${If} $TestRoot != ""
     ReadEnvStr $Fault "QINGYE_TEST_FAULT"
-    StrCpy $4 "$TestRoot\Profile\.last-core-version"
   ${EndIf}
-  ${If} ${FileExists} "$4"
-    !insertmacro readVersion "$4" $Floor
-    !insertmacro protectVersion "${VERSION}"
-  ${EndIf}
+  !insertmacro checkFloor
   ClearErrors
   FileOpen $1 "$INSTDIR\.qingye-owned-v1" w
   FileWrite $1 "QingyeWritingRoom"
@@ -355,6 +394,7 @@ Section "青野写作室" Main
     ${IfNot} ${FileExists} "$Tx\owned"
       !insertmacro fail 51 "安装记录不完整，未替换程序。请保留原文件并检查目录权限。"
     ${EndIf}
+    !insertmacro verifyTxOwner
     Call RestorePrevious
     ${If} $Fault == "stop-after-recovery"
       SetErrorLevel 72
@@ -411,10 +451,60 @@ Section "青野写作室" Main
   ${OrIfNot} ${FileExists} "$NewApp\.qingye-payload"
     !insertmacro fail 46 "写入新程序失败，原版未改动。请检查剩余空间后重试。"
   ${EndIf}
+!ifdef ONLINE_HELPER
+  ; No pending journal here: the previous installation, registration, shortcuts and data remain intact.
+  ; The helper itself is temporary and is never part of app/runtime.
+  ${If} $Fault == "inspect-payload"
+    SetErrorLevel 73
+    Quit
+  ${EndIf}
+  InitPluginsDir
+  ClearErrors
+  File /oname=$PLUGINSDIR\GitDownload.exe "${ONLINE_HELPER}"
+  System::Call 'kernel32::GetCurrentProcessId() i .r2'
+  System::Call 'kernel32::GetTickCount() i .r3'
+  StrCpy $2 "$2-$3"
+  FileOpen $3 "$Tx\fetch.lock" w
+  FileWrite $3 "$2"
+  FileClose $3
+  ${If} ${Errors}
+    Call CleanTransaction
+    !insertmacro fail 64 "无法准备存档组件。请确认磁盘空间和目录权限，然后重新运行本安装包。旧版与书稿未改动。"
+  ${EndIf}
+  StrCpy $3 ""
+  ${If} $TestRoot != ""
+    StrCpy $3 "/QYTEST"
+  ${EndIf}
+  DetailPrint "正在从 GitHub 下载并校验 MinGit（约 53 MB），请稍候…"
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\GitDownload.exe" "$Tx" "$2" $3' $1
+  ${If} ${Errors}
+    StrCpy $1 64
+  ${EndIf}
+  ${If} $1 != 0
+    StrCpy $R6 $1
+    Call CleanTransaction
+    ${If} $R6 == 61
+    ${OrIf} $R6 == 62
+      !insertmacro fail $R6 "下载的 MinGit 大小或 SHA-256 校验不符，未安装。请检查网络后重新运行本安装包。旧版与书稿未改动。"
+    ${ElseIf} $R6 == 63
+      !insertmacro fail 63 "无法解压 MinGit。请检查剩余空间和目录权限后重新运行本安装包。旧版与书稿未改动。"
+    ${ElseIf} $R6 == 64
+      !insertmacro fail 64 "无法启动或锁定下载组件。请稍后重新运行本安装包。旧版与书稿未改动。"
+    ${ElseIf} $R6 == 65
+      !insertmacro fail 65 "从 GitHub 下载 MinGit 超时。请检查网络后重新运行本安装包。旧版与书稿未改动。"
+    ${Else}
+      !insertmacro fail 60 "无法从 GitHub 下载 MinGit。请检查网络能否访问 github.com 和 release-assets.githubusercontent.com，再重新运行本安装包。旧版与书稿未改动。"
+    ${EndIf}
+  ${EndIf}
+  Call ReleaseFetchLock
+  DetailPrint "存档组件校验完成，正在检查本地运行环境…"
+!endif
   ClearErrors
   ExecWait '"$NewApp\Qingye.exe" --preflight' $1
   ${If} ${Errors}
   ${OrIf} $1 != 0
+    Call CleanTransaction
     !insertmacro fail 52 "新程序启动检查失败，未替换旧版本或打开书稿。请检查系统组件和安装包完整性。"
   ${EndIf}
   ClearErrors
@@ -523,11 +613,50 @@ Section "青野写作室" Main
   SetErrorLevel 0
 SectionEnd
 
+Function un.RemoveKnownFiles
+  !include "${CLEANUP}"
+FunctionEnd
+
+; An interrupted download or preflight can leave an owned, not-yet-activated candidate.
+; Do not remove an active helper's files, an uncommitted transaction or any unknown content.
+Function un.CleanInactive
+  StrCpy $Tx "$INSTDIR\.qy-update"
+  ${IfNot} ${FileExists} "$Tx\*.*"
+    Return
+  ${EndIf}
+  ${If} ${FileExists} "$Tx\pending"
+    !insertmacro fail 42 "上次更新尚未完成，请运行安装程序修复后再卸载。"
+  ${EndIf}
+  ${IfNot} ${FileExists} "$Tx\owned"
+    Return
+  ${EndIf}
+  !insertmacro verifyTxOwner
+  ${If} ${FileExists} "$Tx\fetch.lock"
+    ClearErrors
+    Delete "$Tx\fetch.lock"
+    ${If} ${Errors}
+      !insertmacro fail 64 "下载组件仍在使用，未卸载。请稍后重新运行安装程序修复后再试。"
+    ${EndIf}
+  ${EndIf}
+  StrCpy $R9 "$Tx\incoming"
+  Call un.RemoveKnownFiles
+  StrCpy $R9 "$Tx\previous"
+  Call un.RemoveKnownFiles
+  Delete "$Tx\uninstall.new"
+  Delete "$Tx\uninstall.old"
+  Delete "$Tx\plan"
+  Delete "$Tx\committed"
+  Delete "$Tx\restored"
+  Delete "$Tx\owned"
+  RMDir "$Tx"
+FunctionEnd
+
 Section "Uninstall"
   !insertmacro guard
   SetOutPath "$TEMP"
+  Call un.CleanInactive
   StrCpy $R9 "$INSTDIR\app"
-  !include "${CLEANUP}"
+  Call un.RemoveKnownFiles
   Delete "$Menu\青野写作室.lnk"
   ${If} $TestRoot == ""
     DeleteRegKey HKCU "${UNKEY}"

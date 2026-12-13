@@ -1,9 +1,10 @@
 # Run with a fresh 64-bit Windows PowerShell 5.1 or PowerShell 7 process.
 [CmdletBinding()]
 param(
-  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version = '0.1.1.0',
+  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version = '0.1.1.1',
   [switch]$BuildPair,
   [string]$LegacyBaseline,
+  [switch]$BundleGit,
   [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
@@ -32,12 +33,15 @@ function Get-Checked($Item) {
     Invoke-WebRequest -UseBasicParsing -Uri $Item.url -OutFile $file -TimeoutSec 300 -MaximumRedirection 8
   }
   if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $Item.hash) { throw "Checksum mismatch: $file" }
+  if ($Item.bytes -and (Get-Item -LiteralPath $file).Length -ne $Item.bytes) { throw "Length mismatch: $file" }
   Write-Host "Verified SHA256 $($Item.hash) $($Item.f)"
   return $file
 }
+# Generate the cleanup inventory from the same verified ZIP for both channels. Never put it under app in online mode.
+$gitRoot = if ($BundleGit) { "$app\runtime\git" } else { "$build\git-cleanup-inventory" }
 foreach ($x in @($lock.node,$lock.nsis,$lock.git)) {
   $zip = Get-Checked $x
-  $dst = if ($x.f -eq $lock.git.f) { "$app\runtime\git" } else { $build }
+  $dst = if ($x.f -eq $lock.git.f) { $gitRoot } else { $build }
   [IO.Directory]::CreateDirectory($dst) | Out-Null
   Invoke-Tool "$env:SystemRoot\System32\tar.exe" @('-xf',$zip,'-C',$dst)
 }
@@ -60,15 +64,32 @@ $env:npm_config_omit = $null
 Set-Location -LiteralPath $src
 Invoke-Tool $node @("$PSScriptRoot\check-lock.mjs")
 Invoke-Tool $node @('--version')
-Invoke-Tool "$app\runtime\git\cmd\git.exe" @('--version')
+Invoke-Tool "$gitRoot\cmd\git.exe" @('--version')
 $npm = @("$nodeDir\node_modules\npm\bin\npm-cli.js",'ci','--ignore-scripts','--no-audit','--no-fund','--include=dev','--prefer-offline')
 if ($Offline) { $npm += '--offline' }
 Invoke-Tool $node $npm
 Invoke-Tool $node @('node_modules\typescript\bin\tsc','-p','tsconfig.json','--noEmit')
 Invoke-Tool $node @('node_modules\typescript\bin\tsc','-p','server\tsconfig.json','--noEmit','false','--outDir',$app,'--rewriteRelativeImportExtensions','true')
 Invoke-Tool $node @('node_modules\vite\bin\vite.js','build','--logLevel','warn')
-Invoke-Tool $node @("$PSScriptRoot\stage.mjs",$build,$nodeDir,$nsis)
+$channel = if ($BundleGit) { 'local' } else { 'online' }
+Invoke-Tool $node @("$PSScriptRoot\stage.mjs",$build,$nodeDir,$nsis,$channel)
 & "$PSScriptRoot\icon.ps1" -Target "$build\qingye.ico"
+if (-not $BundleGit) {
+  $git = $lock.git
+  if ($git.url -cnotmatch '^https://github\.com/git-for-windows/git/releases/download/v[\d.]+windows\.\d+/MinGit-[\d.]+-64-bit\.zip$' -or
+      $git.hash -cnotmatch '^[a-f0-9]{64}$') { throw 'Unexpected MinGit lock format' }
+  $gitSpec = @"
+internal static class GitSpec {
+  internal const string Url = "$($git.url)", Sha256 = "$($git.hash)";
+  internal const int Bytes = $([int]$git.bytes), Entries = $([int]$git.entries), UnpackedBytes = $([int]$git.unpackedBytes);
+}
+"@
+  [IO.File]::WriteAllText("$build\GitSpec.cs",$gitSpec)
+  Invoke-Tool $csc @('/nologo','/optimize+','/target:winexe','/platform:x64','/codepage:65001',
+    '/reference:System.dll','/reference:System.Core.dll','/reference:System.IO.Compression.dll',
+    "/win32manifest:$PSScriptRoot\app.manifest","/out:$build\GitDownload.exe",
+    "$PSScriptRoot\GitDownload.cs","$build\GitSpec.cs")
+}
 function New-Installer([string]$Release,[string]$Destination) {
   if ($Release.Split('.').Count -ne 4) { throw 'Expected a numeric four-part release.' }
   $versionSrc = '[assembly: System.Reflection.AssemblyFileVersion("' + $Release + '")]' + [Environment]::NewLine +
@@ -79,8 +100,13 @@ function New-Installer([string]$Release,[string]$Destination) {
     '/reference:System.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',
     "/win32manifest:$PSScriptRoot\app.manifest","/win32icon:$build\qingye.ico","/out:$app\Qingye.exe",
     "$PSScriptRoot\Launcher.cs","$build\version.cs")
-  Invoke-Tool "$nsis\makensis.exe" @('/V2','/INPUTCHARSET','UTF8',"/DVERSION=$Release","/DOUTPUT=$Destination",
-    "/DICONFILE=$build\qingye.ico","/DPAYLOAD=$app","/DCLEANUP=$build\remove-files.nsh","$PSScriptRoot\Setup.nsi")
+  $defines = @('/V2','/INPUTCHARSET','UTF8',"/DVERSION=$Release","/DOUTPUT=$Destination",
+    "/DICONFILE=$build\qingye.ico","/DPAYLOAD=$app","/DCLEANUP=$build\remove-files.nsh")
+  if (-not $BundleGit) {
+    if (Test-Path -LiteralPath "$app\runtime\git") { throw 'Online package would include Git' }
+    $defines += "/DONLINE_HELPER=$build\GitDownload.exe"
+  }
+  Invoke-Tool "$nsis\makensis.exe" ($defines + "$PSScriptRoot\Setup.nsi")
   $sha = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
   [IO.File]::WriteAllText("$Destination.sha256","$sha  $(Split-Path $Destination -Leaf)" + [Environment]::NewLine)
   Write-Host "$Release SHA256 $sha $Destination"
@@ -99,7 +125,8 @@ if ($LegacyBaseline) {
   if ([version]$Version -le [version]'0.1.0.2') { throw 'BuildPair needs a release newer than 0.1.0.2' }
   New-Installer '0.1.0.2' "$work\Qingye-Baseline.exe"
 }
-New-Installer $Version "$out\Qingye-Setup.exe"
+$suffix = if ($BundleGit) { '-local' } else { '' }
+New-Installer $Version "$out\Qingye-Setup-$Version-x64$suffix.exe"
 Copy-Item -LiteralPath "$PSScriptRoot\Usage-zh.txt" -Destination "$out\Usage-zh.txt" -Force
 Copy-Item -LiteralPath "$app\notices\SOURCES.md" -Destination "$out\SOURCES.md" -Force
 Copy-Item -LiteralPath "$app\notices\packages.json" -Destination "$out\packages.json" -Force
