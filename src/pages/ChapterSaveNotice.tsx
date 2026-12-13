@@ -51,20 +51,13 @@ export function ChapterSaveNotice({ message, snapshot, conflict, retry, resolve 
     }
   }
 
-  async function confirmMerged(mergedText: string) {
+  async function confirmMerged(mergedText: string, intent: "local" | "remote" | "custom") {
     if (!snapshot || !current || busy) return;
     const seq = ++requestSeqRef.current;
     setBusy(true);
     setError(null);
     try {
-      const isExactRemote = mergedText === current.text;
-      const isExactLocal = mergedText === snapshot.text;
-      await resolve(
-        snapshot,
-        current,
-        isExactLocal,
-        isExactRemote || isExactLocal ? undefined : mergedText,
-      );
+      await resolve(snapshot, current, intent === "local", intent === "custom" ? mergedText : undefined);
       if (requestSeqRef.current !== seq) return;
       setOpen(false);
     } catch (caught) {

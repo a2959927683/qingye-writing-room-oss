@@ -18,3 +18,7 @@ export const TRASH_DECONSTRUCT_DIR = path.join(DATA_DIR, "trash", "deconstruct")
 export const DB_FILE = path.join(DATA_DIR, "app.db");
 export const PORT = Number(process.env.PORT ?? 5173);
 export const HOST = process.env.HOST?.trim() || "127.0.0.1";
+// The installed edition never looks for an executable inside a book or on the user's PATH.
+export const GIT_EXE = process.env.QINGYE_DESKTOP_NONCE
+  ? path.join(PROJECT_ROOT, "runtime", "git", "cmd", "git.exe")
+  : "git";

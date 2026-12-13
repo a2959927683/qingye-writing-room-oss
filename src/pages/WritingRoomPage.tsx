@@ -70,7 +70,7 @@ type Drawer = "chapters" | "knowledge" | "lore" | "chat" | "archives" | null;
 type PaperView = "draft" | "body";
 
 type RoomData = Omit<WritingRoomData, "draft"> & { draft: RoomDraftView; lineId?: string; };
-type WriteOptions = { confirm?: boolean; continueFrom?: string; fresh?: boolean; replaceTaskId?: string; bypassBranch?: boolean; };
+type WriteOptions = { confirm?: boolean; finishPrevious?: string; continueFrom?: string; fresh?: boolean; replaceTaskId?: string; bypassBranch?: boolean; };
 
 const WRITE_STATE_LABEL: Record<WriteTask["status"], string> = {
   queued: "排队中",
@@ -599,8 +599,11 @@ export function WritingRoomPage({
       showToast("先写一点正文，再标为写完", "info");
       return;
     }
+    const round = freshness.current();
+    const stale = () => freshness.isStale(round) || chapterIdRef.current !== chapter.chapterId;
     setFinishing(true);
     const ok = await flush();
+    if (stale()) { setFinishing(false); return; }
     if (!ok) {
       showToast("正文还没保存成功，先别标写完", "error");
       setFinishing(false);
@@ -616,23 +619,25 @@ export function WritingRoomPage({
         `/api/books/${bookId}/chapters/${chapter.chapterId}/finish`,
         { method: "POST" },
       );
+      if (stale()) return;
       if (data.lineId && data.lineId !== lineId) {
         roomLayout.handleLineRedirect(data.lineId, data.openedLine);
+        return;
       } else if (data.openedLine) {
         roomLayout.notifyOpenedLine(data.openedLine);
       }
       setChapter((previous) =>
-        previous ? { ...previous, status: data.chapter.status } : previous,
+        previous?.chapterId === data.chapter.chapterId ? { ...previous, status: data.chapter.status } : previous,
       );
 
       await refreshFramework();
-
+      if (stale()) return;
       void refreshMemory(chapter.chapterId);
       showToast(data.message, "success");
       const archiveData = await api<{ archives: ArchiveEntry[] }>(
         `/api/books/${bookId}/archives`,
       ).catch(() => null);
-      if (archiveData) setArchives(archiveData.archives);
+      if (!stale() && archiveData) setArchives(archiveData.archives);
     } catch (caught) {
       showToast(caught instanceof Error ? caught.message : "标写完失败，请稍后再试", "error");
     } finally {
@@ -672,7 +677,7 @@ export function WritingRoomPage({
       }
       if (!data.ok) {
         if (data.needsConfirm && data.message) {
-          setAskConfirm({ message: `${data.message}。要接着写吗？`, options: { ...options, confirm: true } });
+          setAskConfirm({ message: `${data.message}。要接着写吗？`, options: { ...options, confirm: true, finishPrevious: data.finishPrevious } });
           return;
         }
         if (data.error?.code === "write_busy" && data.task) {
@@ -757,13 +762,16 @@ export function WritingRoomPage({
   async function adoptDraft(force = false): Promise<void> {
     if (!pendingDraft || adopting || (force && adoptConflictRef.current !== pendingDraft.id)) return;
 
-    freshness.begin();
+    const round = freshness.begin();
+    const atChapter = chapterIdRef.current;
+    const stale = () => freshness.isStale(round) || chapterIdRef.current !== atChapter;
     setAdopting(true);
     try {
       if (!await flush()) {
         showToast("正文还有未能保存的改动，保存后再采纳", "error");
         return;
       }
+      if (stale()) return;
       const data = await api<{
         lineId?: string;
         chapter: ChapterContent;
@@ -775,6 +783,7 @@ export function WritingRoomPage({
         method: "POST",
         body: JSON.stringify(force ? { force: true } : {}),
       });
+      if (stale() || data.chapter.chapterId !== atChapter) return;
       setDraftTask(data.draft);
       setArchives(data.archives);
       stream.set("");
@@ -787,14 +796,17 @@ export function WritingRoomPage({
       const targetLineId = data.lineId && data.lineId !== lineId ? data.lineId : lineId;
       if (data.lineId && data.lineId !== lineId) {
         roomLayout.handleLineRedirect(data.lineId);
+        return;
       }
       if (chapterIdRef.current === data.chapter.chapterId && !dirtyRef.current) {
         const updated = await fetchChapter(bookId, data.chapter.chapterId);
-        if (chapterIdRef.current === data.chapter.chapterId && !dirtyRef.current) enterChapter(updated);
+        if (!stale() && !dirtyRef.current) enterChapter(updated);
       }
 
+      if (stale()) return;
       await refreshFramework();
       await continuity.refreshSyncStates(targetLineId);
+      if (stale()) return;
       void refreshMemory(data.chapter.chapterId);
       setBook((previous) =>
         previous ? { ...previous, doneChapterCount: previous.doneChapterCount + 1 } : previous,
@@ -804,6 +816,7 @@ export function WritingRoomPage({
         showToast("采纳前你写的正文已经单独存了一份，可在存档记录里找到", "info");
       }
     } catch (caught) {
+      if (stale()) return;
       if (caught instanceof ApiError && caught.code === "draft_conflict") {
 
         setAdoptConflict(caught.message);
@@ -931,6 +944,7 @@ export function WritingRoomPage({
     isWriting,
     onStopWriting: stopWriting,
     onArchivesUpdated: setArchives,
+    prepareArchive: autosave.prepareArchive,
     onSelectChapter: (chId) => switchChapter(chId, true),
     onOpenChecklist: (id) => {
       setChecklistLineId(null);
@@ -1176,6 +1190,7 @@ export function WritingRoomPage({
           bookId={bookId}
           archives={archives}
           onArchivesUpdated={setArchives}
+          prepareArchive={autosave.prepareArchive}
           insideDrawer={insideDrawer}
           onCloseDrawer={() => setDrawer(null)}
           onForkedLine={(nextLineId) => {
@@ -1586,7 +1601,7 @@ export function WritingRoomPage({
                   onClick={() => void startWriting(askConfirm.options)}
                   disabled={starting}
                 >
-                  {askConfirm.options.replaceTaskId ? "停止并重写" : "接着写"}
+                  {askConfirm.options.finishPrevious ? "确认完稿并接着写" : askConfirm.options.replaceTaskId ? "停止并重写" : "接着写"}
                 </button>
               </div>
             ) : null}
@@ -1707,6 +1722,7 @@ export function WritingRoomPage({
                           initialText={chapter.text}
                           activeSelection={!showingDraft && selection ? { from: selection.from, to: selection.to } : null}
                           onChange={handleEditorChange}
+                          composingRef={autosave.composingRef}
                           onSelectionChange={setSelection}
                         />
                       </EditorLoreReferences>

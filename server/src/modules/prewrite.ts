@@ -37,7 +37,9 @@ interface QueuedPrewrite {
 }
 
 let initialized = false;
+let draining = false;
 const activeBookPrewrite = new Map<string, { lineId: string; targetChapterId: string; taskId: string | null }>();
+// FIFO per tenant/book. Retouching the same target replaces its request, never a different target.
 const pendingBookPrewrite = new Map<string, QueuedPrewrite>();
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -293,17 +295,15 @@ export async function computePrewriteDigest(
 
 function purgeBookPrewrites(bookId: string, lineId?: string): void {
   clearTimersForScope(bookId, lineId);
-  const pending = pendingBookPrewrite.get(bookId);
-  if (pending && (!lineId || pending.lineId === lineId)) {
-    pendingBookPrewrite.delete(bookId);
-  }
-  const active = activeBookPrewrite.get(bookId);
+  const prefix = tenantScopeKey(lineId ? bookId + "::" + lineId + "::" : bookId + "::");
+  for (const key of pendingBookPrewrite.keys()) if (key.startsWith(prefix)) pendingBookPrewrite.delete(key);
+  const active = activeBookPrewrite.get(tenantScopeKey(bookId));
   if (active && (!lineId || active.lineId === lineId)) {
     if (active.taskId) {
       stopWriteTask(active.taskId);
     }
     preemptBackgroundWrites(bookId, active.lineId, active.targetChapterId);
-    activeBookPrewrite.delete(bookId);
+    activeBookPrewrite.delete(tenantScopeKey(bookId));
   }
   const rows = listChapterPrewriteRows(bookId, lineId);
   for (const row of rows) {
@@ -370,10 +370,7 @@ async function handleBookChangeForPrewrites(bookId: string, lineId: string): Pro
       if (row.task_id) stopWriteTask(row.task_id);
       preemptBackgroundWrites(bookId, lineId, row.target_chapter_id);
     }
-    const pending = pendingBookPrewrite.get(bookId);
-    if (pending && pending.lineId === lineId && pending.targetChapterId === row.target_chapter_id) {
-      pendingBookPrewrite.delete(bookId);
-    }
+    pendingBookPrewrite.delete(debounceKey(bookId, lineId, row.target_chapter_id));
     if (row.proposal_id) {
       try {
         markProposalStale(row.proposal_id, STALE_REASON);
@@ -399,24 +396,19 @@ async function handleBookChangeForPrewrites(bookId: string, lineId: string): Pro
 const activePrewritePromises = new Set<Promise<void>>();
 
 function drainBookPrewriteQueue(bookId: string): void {
-  if (activeBookPrewrite.has(bookId)) return;
-  const item = pendingBookPrewrite.get(bookId);
-  if (!item) return;
-  if (hasForegroundTask(bookId)) return;
-
-  pendingBookPrewrite.delete(bookId);
-  activeBookPrewrite.set(bookId, {
-    lineId: item.lineId,
-    targetChapterId: item.targetChapterId,
-    taskId: null,
-  });
-
-  const run = executePrewriteItem(item).finally(() => {
+  const key = tenantScopeKey(bookId);
+  if (draining || activeBookPrewrite.has(key)) return;
+  const next = [...pendingBookPrewrite].find(([id]) => id.startsWith(tenantScopeKey(bookId + "::")));
+  if (!next || hasForegroundTask(bookId)) return;
+  const [queueKey, item] = next;
+  pendingBookPrewrite.delete(queueKey);
+  const active = { lineId: item.lineId, targetChapterId: item.targetChapterId, taskId: null };
+  activeBookPrewrite.set(key, active);
+  const run = executePrewriteItem(item).catch(() => {
+    console.error("[prewrite] 预写状态未能持久化，重启后将恢复", item.targetChapterId);
+  }).finally(() => {
     activePrewritePromises.delete(run);
-    const active = activeBookPrewrite.get(bookId);
-    if (active && active.lineId === item.lineId && active.targetChapterId === item.targetChapterId) {
-      activeBookPrewrite.delete(bookId);
-    }
+    if (activeBookPrewrite.get(key) === active) activeBookPrewrite.delete(key);
     drainBookPrewriteQueue(bookId);
   });
   activePrewritePromises.add(run);
@@ -429,12 +421,20 @@ async function executePrewriteItem(item: QueuedPrewrite): Promise<void> {
     return;
   }
 
-  if (!isLineActive(bookId, lineId) || !isConfigured()) return;
   const settings = await getBookSettings(bookId, lineId).catch(() => null);
-  if (!settings || settings.prewriteEnabled === false) return;
-  if (hasConflictingChapterTask(bookId, lineId, targetChapterId)) return;
-
   const framework = await readFramework(bookId, lineId).catch(() => ({ parts: [] }) as Framework);
+  const stillCurrent = (state: string) => {
+    const row = getChapterPrewriteRow(bookId, lineId, targetChapterId);
+    return !draining && row?.state === state && row.input_digest === digest;
+  };
+  if (!stillCurrent("queued")) return;
+  if (!isLineActive(bookId, lineId) || !isConfigured() || !settings || !settings.prewriteEnabled ||
+      hasConflictingChapterTask(bookId, lineId, targetChapterId)) {
+    const skipped = { ...currentRow, state: "canceled", error_message: "预写条件已变化，任务未启动", updated_at: new Date().toISOString() };
+    upsertChapterPrewriteRow(skipped);
+    publishPrewriteEvent(rowToView(skipped, framework));
+    return;
+  }
   const writingRow: ChapterPrewriteRow = {
     ...currentRow,
     state: "writing",
@@ -451,8 +451,9 @@ async function executePrewriteItem(item: QueuedPrewrite): Promise<void> {
       lineId,
       chapterId: targetChapterId,
       mode: "prewrite",
+      canStart: () => stillCurrent("writing") && !hasConflictingChapterTask(bookId, lineId, targetChapterId),
       onTaskCreated: (taskId) => {
-        const active = activeBookPrewrite.get(bookId);
+        const active = activeBookPrewrite.get(tenantScopeKey(bookId));
         if (active && active.lineId === lineId && active.targetChapterId === targetChapterId) {
           active.taskId = taskId;
         }
@@ -526,7 +527,7 @@ async function executePrewriteItem(item: QueuedPrewrite): Promise<void> {
     return;
   }
 
-  if (result.status === "stopped") {
+  if (result.status === "stopped" && !draining) {
     if (result.proposalId) {
       try {
         discardChapterDraft(bookId, result.proposalId, lineId);
@@ -562,13 +563,18 @@ async function executePrewriteItem(item: QueuedPrewrite): Promise<void> {
 }
 
 export async function drainPrewrites(): Promise<void> {
-  for (const timer of debounceTimers.values()) clearTimeout(timer);
-  debounceTimers.clear();
-  pendingBookPrewrite.clear();
-  for (const active of activeBookPrewrite.values()) {
-    if (active.taskId) abortWriteTaskForShutdown(active.taskId);
+  draining = true;
+  try {
+    for (const timer of debounceTimers.values()) clearTimeout(timer);
+    debounceTimers.clear();
+    pendingBookPrewrite.clear();
+    for (const active of activeBookPrewrite.values()) {
+      if (active.taskId) abortWriteTaskForShutdown(active.taskId);
+    }
+    await Promise.allSettled([...activePrewritePromises]);
+  } finally {
+    draining = false;
   }
-  await Promise.allSettled([...activePrewritePromises]);
 }
 
 export function init(): void {
@@ -601,15 +607,25 @@ export function init(): void {
 }
 
 export function recoverInterruptedPrewrites(): number {
-  const now = new Date().toISOString();
-  const info = getDb()
-    .prepare(
-      `UPDATE chapter_prewrites
-       SET state = 'canceled', task_id = NULL, error_message = ?, updated_at = ?
-       WHERE state IN ('writing', 'queued')`,
-    )
-    .run(RESTART_CANCEL_REASON, now);
-  return Number(info.changes ?? 0);
+  const db = getDb();
+  const rows = db.prepare("SELECT * FROM chapter_prewrites WHERE state IN ('writing','queued')")
+    .all() as unknown as ChapterPrewriteRow[];
+  for (const row of rows) {
+    const saved = row.task_id ? db.prepare(`
+      SELECT p.id, json_extract(p.payload_json,'$.draft.status') AS status
+      FROM tasks t JOIN proposals p ON p.id=t.proposal_id
+      WHERE t.id=? AND t.kind='prewrite' AND p.status='pending' AND json_valid(p.payload_json)
+    `).get(row.task_id) : undefined;
+    const proposalId = typeof saved?.id === "string" ? saved.id : null;
+    const ready = saved?.status === "complete";
+    upsertChapterPrewriteRow({
+      ...row, state: ready ? "ready" : proposalId ? "failed" : "canceled",
+      proposal_id: proposalId, draft_id: proposalId,
+      error_message: ready ? null : proposalId ? "服务重启，已写部分保留在草稿中" : RESTART_CANCEL_REASON,
+      updated_at: new Date().toISOString(),
+    });
+  }
+  return rows.length;
 }
 
 export async function touchPrewrite(
@@ -711,7 +727,7 @@ export async function touchPrewrite(
     if (existing.state === "writing" || existing.state === "queued") {
       return rowToView(existing, framework);
     }
-    if (existing.state === "ready" && existing.proposal_id) {
+    if ((existing.state === "ready" || existing.state === "failed") && existing.proposal_id) {
       const prop = getProposalRow(existing.proposal_id);
       if (prop && prop.status === "pending") {
         return rowToView(existing, framework);
@@ -751,7 +767,7 @@ export async function touchPrewrite(
   const queuedView = rowToView(queuedRow, framework);
   publishPrewriteEvent(queuedView);
 
-  pendingBookPrewrite.set(bookId, {
+  pendingBookPrewrite.set(debounceKey(bookId, lineId, target.id), {
     bookId,
     lineId,
     anchorChapterId: anchor.id,
@@ -825,10 +841,7 @@ export function cancelPrewrite(
   assertChapterId(targetChapterId);
 
   clearDebounceTimer(bookId, lineId, targetChapterId);
-  const pending = pendingBookPrewrite.get(bookId);
-  if (pending && pending.lineId === lineId && pending.targetChapterId === targetChapterId) {
-    pendingBookPrewrite.delete(bookId);
-  }
+  pendingBookPrewrite.delete(debounceKey(bookId, lineId, targetChapterId));
 
   const existing = getChapterPrewriteRow(bookId, lineId, targetChapterId);
   if (existing?.task_id) {

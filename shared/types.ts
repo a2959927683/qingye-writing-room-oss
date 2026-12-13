@@ -215,6 +215,7 @@ export interface StartWritingResponse {
   proposal?: Proposal;
 
   needsConfirm?: boolean;
+  finishPrevious?: string;
   message?: string;
   error?: { code: string; message: string };
 }

@@ -232,7 +232,7 @@ export function init(): void {
 
 init();
 
-export function recoverInterruptedBatchWrites(): number {
+export function recoverInterruptedBatchWrites(onlyJob?: string): number {
   const db = getDb();
   const now = new Date().toISOString();
   const runningJobs = db
@@ -242,19 +242,30 @@ export function recoverInterruptedBatchWrites(): number {
   if (runningJobs.length === 0) return 0;
 
   for (const job of runningJobs) {
+    if (onlyJob && job.id !== onlyJob) continue;
+    for (const item of listBatchWriteItems(job.id)) {
+      if (item.status !== "writing") continue;
+      const saved = item.task_id ? db.prepare(`
+        SELECT p.id,p.status FROM tasks t JOIN proposals p ON p.id=t.proposal_id
+        WHERE t.id=? AND t.kind='batch_write' AND p.status IN ('pending','approved')
+          AND CASE WHEN json_valid(p.payload_json) THEN json_extract(p.payload_json,'$.draft.status') END = 'complete'
+      `).get(item.task_id) : undefined;
+      const id = typeof saved?.id === "string" ? saved.id : null;
+      updateBatchWriteItem(item.id, {
+        status: id ? (saved?.status === "approved" ? "auto_adopted" : "draft_ready") : "interrupted",
+        proposal_id: id, draft_id: id, error_message: id ? null : "服务重启，本章生成中断，已写部分可在草稿中查看",
+        updated_at: now,
+      });
+    }
+    const counts = recountJob(job.id);
+    const remaining = listBatchWriteItems(job.id).some(item => ["pending", "interrupted"].includes(item.status));
     updateBatchWriteJob(job.id, {
-      status: "paused",
-      updated_at: now,
+      status: remaining ? "paused" : counts.completedCount === 0 && counts.failedCount > 0 ? "failed" : "completed",
+      current_chapter_id: null, updated_at: now,
+      completed_count: counts.completedCount, failed_count: counts.failedCount,
     });
-    db.prepare(
-      `UPDATE batch_write_items
-       SET status = 'interrupted',
-           error_message = COALESCE(error_message, '服务重启，本章生成中断，可点击继续恢复'),
-           updated_at = ?
-       WHERE job_id = ? AND status = 'writing'`,
-    ).run(now, job.id);
   }
-  return runningJobs.length;
+  return onlyJob ? Number(runningJobs.some(job => job.id === onlyJob)) : runningJobs.length;
 }
 
 export interface StartBatchWriteInput {
@@ -417,6 +428,7 @@ async function runBatchJob(jobId: string): Promise<void> {
       if (!nextItem) break;
 
       const framework = await readFramework(bookId, lineId);
+      if (runner.paused || runner.canceled) break;
       const chapters = allChapters(framework);
       const chapterIndex = chapters.findIndex((ch) => ch.id === nextItem.chapter_id);
       if (chapterIndex < 0) {
@@ -474,6 +486,7 @@ async function runBatchJob(jobId: string): Promise<void> {
         }
       }
 
+      if (runner.paused || runner.canceled) break;
       preemptBackgroundWrites(bookId, lineId, nextItem.chapter_id);
 
       let result: Awaited<ReturnType<typeof runQueuedChapterWrite>>;
@@ -483,6 +496,7 @@ async function runBatchJob(jobId: string): Promise<void> {
           lineId,
           chapterId: nextItem.chapter_id,
           mode: "batch_write",
+          canStart: () => !runner.paused && !runner.canceled && getBatchWriteJob(jobId)?.status === "running",
           batchJobId: jobId,
           ...(pendingPreviousChapterDraft ? { pendingPreviousChapterDraft } : {}),
           onTaskCreated: (taskId) => {
@@ -495,6 +509,7 @@ async function runBatchJob(jobId: string): Promise<void> {
         });
       } catch (error) {
         runner.currentTaskId = null;
+        if (runner.paused || runner.canceled) break;
         const message = error instanceof Error ? error.message : "写这一章时发生错误";
         const code = error instanceof AppError ? error.code : undefined;
         const now = new Date().toISOString();
@@ -544,28 +559,10 @@ async function runBatchJob(jobId: string): Promise<void> {
       const doneNow = new Date().toISOString();
 
       if (runner.canceled) {
-        if (result.status === "complete" && result.proposalId) {
-          updateBatchWriteItem(nextItem.id, {
-            status: "draft_ready",
-            task_id: result.taskId,
-            proposal_id: result.proposalId,
-            draft_id: result.draftId,
-            error_message: null,
-            updated_at: doneNow,
-          });
-          const counts = recountJob(jobId);
-          updateBatchWriteJob(jobId, {
-            completed_count: counts.completedCount,
-            failed_count: counts.failedCount,
-            updated_at: doneNow,
-          });
-        } else {
-          updateBatchWriteItem(nextItem.id, {
-            status: "canceled",
-            task_id: result.taskId,
-            updated_at: doneNow,
-          });
-        }
+        updateBatchWriteItem(nextItem.id, {
+          status: "canceled", task_id: result.taskId, proposal_id: result.proposalId,
+          draft_id: result.draftId, updated_at: doneNow,
+        });
         break;
       }
 
@@ -725,6 +722,16 @@ async function runBatchJob(jobId: string): Promise<void> {
         }
       }
     }
+  } catch (error) {
+    // A failed outer bookkeeping operation must not leak the runner or turn
+    // into an unhandled rejection. Saved proposals remain available for recovery.
+    console.error("[batch] 任务收尾未完成", jobId, error instanceof AppError ? error.code : "batch_state_failed");
+    try {
+      const job = getBatchWriteJob(jobId);
+      if (job?.status === "running") recoverInterruptedBatchWrites(jobId);
+    } catch {
+      console.error("[batch] 状态写入失败，重启后将重试", jobId);
+    }
   } finally {
     activeRunners.delete(jobId);
   }
@@ -796,9 +803,12 @@ export async function resumeBatchWriteJob(
   lineId: string = MAIN_LINE,
   jobId: string,
 ): Promise<BatchWriteJobView> {
-  const job = requireJobForScope(bookId, lineId, jobId);
+  requireJobForScope(bookId, lineId, jobId);
   assertLineWritable(bookId, lineId);
+  const old = activeRunners.get(jobId);
+  if (old?.paused) await old.done;
   const framework = await readFramework(bookId, lineId);
+  const job = requireJobForScope(bookId, lineId, jobId);
 
   if (job.status === "running") {
     return buildJobView(job, framework);

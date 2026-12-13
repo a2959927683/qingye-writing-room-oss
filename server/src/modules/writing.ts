@@ -1424,6 +1424,7 @@ function continuePrompt(
 
 interface PreviousChapterState {
   chapter: Chapter;
+  version: string;
   number: number;
   hasBody: boolean;
   pendingDraft: boolean;
@@ -1442,6 +1443,7 @@ async function previousChapterState(
   const body = await readChapterBody(bookId, previous.id, lineId);
   return {
     chapter: previous,
+    version: body.version,
     number: context.number - 1,
     hasBody: body.text.trim().length > 0,
     pendingDraft: Boolean(pendingDraftForChapter(bookId, previous.id, lineId)),
@@ -1460,6 +1462,7 @@ export function configurePreviousChapterFinish(finish: FinishPreviousChapter | u
 }
 
 export interface StartWriteOptions {
+  finishPrevious?: string;
 
   confirm?: boolean;
 
@@ -1511,10 +1514,24 @@ export async function startChapterWrite(
   if (previous && previous.chapter.status !== "done") {
     if (previous.hasBody) {
 
+      const finishPrevious = [bookId, lineId, previous.chapter.id, previous.version, chapterId].join("/");
+      if (!options.confirm || options.finishPrevious !== finishPrevious) {
+        return {
+          ok: false, needsConfirm: true, finishPrevious,
+          message: `第 ${previous.number} 章「${previous.chapter.title}」有正文但还未写完，继续会先将该章标为写完并存档`,
+        };
+      }
       const finishOnLine = finishPreviousChapterOnLine;
-      const result = finishOnLine
-        ? await finishOnLine(bookId, lineId, previous.chapter.id, options.deviceId)
-        : { ...await withLineLock(bookId, lineId, () => finishChapter(bookId, previous.chapter.id, lineId)), lineId };
+      const result = await withLineLock(bookId, lineId, async () => {
+        const current = await previousChapterState(bookId, await readFramework(bookId, lineId), chapterId, lineId);
+        if (!current || current.chapter.id !== previous.chapter.id || current.version !== previous.version ||
+            current.chapter.status === "done") {
+          throw new AppError("previous_changed", "上一章已变化，请核对后重新确认", 409);
+        }
+        return finishOnLine
+          ? await finishOnLine(bookId, lineId, previous.chapter.id, options.deviceId)
+          : { ...await finishChapter(bookId, previous.chapter.id, lineId), lineId };
+      });
       lineId = result.lineId;
       autoFinished = { number: result.number, title: result.chapter.title };
       const eventLine = finishOnLine ? { lineId } : {};
@@ -1626,7 +1643,7 @@ export async function startChapterWrite(
         ...(savedImprovNotes.length ? { improvNotes: savedImprovNotes } : {}),
         updatedAt: new Date().toISOString(),
       });
-      saveSnapshotSync(bookId, lineId, proposalId, contextPackage);
+      saveWrittenContext(bookId, lineId, proposalId, contextPackage);
       if (status === "complete") {
         void maybeAutoAcceptWritingProposal(
           bookId,
@@ -1654,7 +1671,16 @@ export function stopChapterWrite(taskId: string, bookId?: string, lineId?: strin
   return stopWriteTask(taskId);
 }
 
+function saveWrittenContext(bookId: string, lineId: string, proposalId: string, pack: ContextPackage): void {
+  try {
+    saveSnapshotSync(bookId, lineId, proposalId, pack);
+  } catch {
+    throw new AppError("context_snapshot_failed", "草稿已保存，但资料包未保存。请直接查看草稿，不必重新生成。", 500);
+  }
+}
+
 export interface QueuedChapterWriteOptions {
+  canStart?: () => boolean;
   bookId: string;
   lineId: string;
   chapterId: string;
@@ -1684,8 +1710,14 @@ export async function runQueuedChapterWrite(
   assertBookId(bookId);
   assertLineId(lineId);
   assertChapterId(chapterId);
-
+  const checkActive = () => {
+    if (options.canStart && !options.canStart()) {
+      throw new AppError("queued_write_canceled", "这项后台生成已取消或暂停", 409);
+    }
+  };
+  checkActive();
   const framework = await readFramework(bookId, lineId);
+  checkActive();
   const ctx = chapterContext(framework, chapterId);
   if (!ctx.chapter.outline.trim()) {
     throw new AppError("outline_missing", "这一章还没有章纲，请先到框架里补齐章纲", 400);
@@ -1703,17 +1735,10 @@ export async function runQueuedChapterWrite(
   const targetWords = contextPackage.targetWords;
   const messages = chapterWriterMessages(contextPackage, ctx.chapter.freedom);
 
-  let settled = false;
   let resolveDone!: (result: QueuedChapterWriteResult) => void;
-  const donePromise = new Promise<QueuedChapterWriteResult>((resolve) => {
-    resolveDone = (res) => {
-      if (settled) return;
-      settled = true;
-      resolve(res);
-    };
-  });
-
+  const donePromise = new Promise<QueuedChapterWriteResult>((resolve) => { resolveDone = resolve; });
   let rawCompletedText = "";
+  checkActive();
   const task = startWriteTask({
     bookId,
     lineId,
@@ -1759,17 +1784,15 @@ export async function runQueuedChapterWrite(
       const outcome: { text: string; firstTokenMs: number; stopReason?: string | null } = result;
       return { ...outcome, text: maskDraftTail(result.text, template.sourceTrackingEnabled) };
     },
+    onSettled: (taskId, status, proposalId, error) => {
+      resolveDone({
+        taskId, status, proposalId,
+        draftId: error?.code === "draft_save_failed" ? null : proposalId,
+        ...(error ? { errorCode: error.code, errorMessage: error.message } : {}),
+      });
+    },
     onFinish: (outcome, taskId, proposalId) => {
-      if (!proposalId) {
-        resolveDone({
-          taskId,
-          proposalId: null,
-          draftId: null,
-          status: outcome.status,
-          ...(outcome.error ? { errorCode: outcome.error.code, errorMessage: outcome.error.message } : {}),
-        });
-        return null;
-      }
+      if (!proposalId) return null;
       const rawFinal = rawCompletedText || outcome.text;
       const parsedSpec = template.sourceTrackingEnabled
         ? extractSpeculationsFromDraft(rawFinal)
@@ -1777,25 +1800,9 @@ export async function runQueuedChapterWrite(
       const parsedImprov = extractImprovNotesFromDraft(parsedSpec.text, chapterId);
       const text = parsedImprov.text;
       const draft = getPendingProposal(bookId, proposalId, lineId).draft;
-      if (!draft) {
-        resolveDone({
-          taskId,
-          proposalId: null,
-          draftId: null,
-          status: outcome.status,
-          ...(outcome.error ? { errorCode: outcome.error.code, errorMessage: outcome.error.message } : {}),
-        });
-        return null;
-      }
+      if (!draft) return null;
       if (!text.trim()) {
         discardChapterDraft(bookId, proposalId, lineId);
-        resolveDone({
-          taskId,
-          proposalId: null,
-          draftId: null,
-          status: outcome.status,
-          ...(outcome.error ? { errorCode: outcome.error.code, errorMessage: outcome.error.message } : {}),
-        });
         return null;
       }
       const status =
@@ -1819,14 +1826,7 @@ export async function runQueuedChapterWrite(
         ...(savedImprovNotes.length ? { improvNotes: savedImprovNotes } : {}),
         updatedAt: new Date().toISOString(),
       });
-      saveSnapshotSync(bookId, lineId, proposalId, contextPackage);
-      resolveDone({
-        taskId,
-        proposalId,
-        draftId: proposalId,
-        status: outcome.status,
-        ...(outcome.error ? { errorCode: outcome.error.code, errorMessage: outcome.error.message } : {}),
-      });
+      saveWrittenContext(bookId, lineId, proposalId, contextPackage);
       return proposalId;
     },
   });
@@ -1859,27 +1859,31 @@ function failedTaskStillCurrent(
 }
 
 function restoreUnfinishedDraft(row: TaskRow): void {
-  if ((row.status !== "interrupted" && row.status !== "failed") || !row.chapter_id) return;
+  if (!["interrupted", "failed", "stopped", "truncated", "complete"].includes(row.status) || !row.chapter_id) return;
   const proposal = row.proposal_id ? getProposalRow(row.proposal_id) : null;
   if (proposal) {
     if (proposal.status !== "pending") return;
     const oldDraft = getPendingProposal(row.book_id, proposal.id, row.line_id).draft;
     if (!oldDraft || oldDraft.status !== "writing") return;
     if (!row.text.trim()) {
-      discardChapterDraft(row.book_id, proposal.id, row.line_id);
+      // A previous version may have removed the only text. Never silently reject a failed draft.
+      if (row.status !== "failed") discardChapterDraft(row.book_id, proposal.id, row.line_id);
       return;
     }
     finishChapterDraftProposal(proposal.id, {
-      ...oldDraft, text: normalizeChapterText(row.text), status: "incomplete",
-      error: { code: row.error_code ?? "server_restart", message: row.error_message ?? "写章中断了，已写文字已保留" },
+      ...oldDraft, text: row.text, status: row.status === "complete" ? "complete" : "incomplete",
+      error: row.status === "complete" ? null : {
+        code: row.error_code ?? "server_restart", message: row.error_message ?? "写章中断了，已写文字已保留",
+      },
       updatedAt: row.updated_at,
     });
     return;
   }
-  if (row.status !== "interrupted" || !row.text.trim()) return;
+  if (!row.text.trim() || (row.status !== "interrupted" && row.error_code !== "draft_save_failed")) return;
 
   const restored = createChapterDraftProposal(row.book_id, {
-    chapterId: row.chapter_id, title: "上次未完成的草稿", text: normalizeChapterText(row.text),
+    chapterId: row.chapter_id, title: "上次未完成的草稿", text: row.text,
+    source: row.kind === "prewrite" || row.kind === "batch_write" ? row.kind : "manual",
     status: "incomplete", targetWords: 3000, taskId: row.id, baseVersion: "unknown",
     error: { code: "server_restart", message: "服务器重启，这次写作中断了，已写的部分保留" },
     createdAt: row.started_at ?? row.created_at, updatedAt: row.updated_at,
@@ -1888,16 +1892,26 @@ function restoreUnfinishedDraft(row: TaskRow): void {
 }
 
 export function recoverInterruptedChapterWrites(): void {
-  const rows = getDb().prepare(
-    "SELECT * FROM tasks WHERE kind = 'write' AND status IN ('interrupted','failed') ORDER BY created_at",
-  ).all() as unknown as TaskRow[];
+  const rows = getDb().prepare(`
+    SELECT t.* FROM tasks t LEFT JOIN proposals p ON p.id = t.proposal_id
+    WHERE t.kind IN ('write','prewrite','batch_write')
+      AND t.status IN ('interrupted','failed','stopped','truncated','complete')
+      AND ((p.kind = 'chapter_draft' AND p.status = 'pending'
+        AND CASE WHEN json_valid(p.payload_json) THEN json_extract(p.payload_json,'$.draft.status') END = 'writing')
+        OR (p.id IS NULL AND t.text <> '' AND (t.status = 'interrupted' OR t.error_code = 'draft_save_failed')))
+    ORDER BY t.created_at
+  `).all() as unknown as TaskRow[];
   const db = getDb();
   db.prepare(`
     UPDATE chapter_reviews SET status = 'interrupted', error_code = 'server_restart',
       error_message = '服务器重启时审稿中断，可以重试', updated_at = ?
     WHERE status IN ('queued', 'running')
   `).run(new Date().toISOString());
-  for (const row of rows) if (!isReviewRevisionTask(row)) restoreUnfinishedDraft(row);
+  for (const row of rows) {
+    if (isReviewRevisionTask(row)) continue;
+    try { restoreUnfinishedDraft(row); }
+    catch { console.error("[writing] 保留未恢复的任务供下次启动重试", row.id); }
+  }
   recoverInterruptedBranchWrites();
 }
 

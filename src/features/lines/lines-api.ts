@@ -64,9 +64,12 @@ export interface StayConflictFileDetail {
   sourceText: string;
   forkText: string;
   isJson: boolean;
+  sourceDeleted: boolean;
+  forkDeleted: boolean;
 }
 
 export interface StayConflictDetail {
+  previewDigest: string;
   opId: string;
   sourceLineId: string;
   newLineId: string;
@@ -79,12 +82,12 @@ export async function getStayConflictDetail(bookId: string, lineId: string): Pro
 
 export async function resolveStayConflict(
   bookId: string,
-  lineId: string,
+  { newLineId: lineId, opId, previewDigest }: StayConflictDetail,
   resolutions: Record<string, { choice: "keep_source" | "use_fork" | "merged"; content?: string }>,
 ): Promise<{ lineId: string }> {
   return api<{ lineId: string }>(`/api/books/${bookId}/lines/${lineId}/stay/resolve`, {
     method: "POST",
-    body: jsonBody({ resolutions }),
+    body: jsonBody({ resolutions, opId, previewDigest }),
   });
 }
 

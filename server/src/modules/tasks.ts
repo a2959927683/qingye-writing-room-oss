@@ -47,11 +47,14 @@ export interface WriteJobInput {
   }) => Promise<{ text: string; firstTokenMs: number; stopReason?: string | null }>;
 
   onFinish: (outcome: WriteJobOutcome, taskId: string, proposalId: string | null) => string | null;
+  // Queue owners must settle even if the proposal or context snapshot could not be persisted.
+  onSettled?: (taskId: string, status: WriteJobOutcome["status"], proposalId: string | null, error: WriteJobOutcome["error"]) => void;
 }
 
 interface LiveJob {
   controller: AbortController;
   stopRequested: boolean;
+  settled?: boolean;
   input: WriteJobInput;
   eventTaskKind?: string;
   proposalId: string | null;
@@ -63,6 +66,7 @@ interface LiveJob {
 }
 
 const live = new Map<string, LiveJob>();
+let finalWriteFailed = false;
 const STOPPABLE_WRITE_KINDS = new Set<string>(["write", "prewrite", "batch_write"]);
 
 function newTaskId(): string {
@@ -239,27 +243,40 @@ function settleWriteTask(
   stopReason: string | null,
   error: WriteJobOutcome["error"],
 ): TaskRow | null {
-  flushTask(taskId, job);
-  let proposalId: string | null = job.proposalId;
+  if (job.settled) return getTaskRow(taskId);
+  job.settled = true;
+  let proposalId = job.proposalId;
   try {
-    proposalId = job.input.onFinish({
-      text: job.text,
-      firstTokenMs: job.firstTokenMs ?? 0,
-      status,
-      error,
-    }, taskId, job.proposalId);
+    flushTask(taskId, job);
+    try {
+      proposalId = job.input.onFinish({
+        text: job.text, firstTokenMs: job.firstTokenMs ?? 0, status, error,
+      }, taskId, job.proposalId);
+    } catch (caught) {
+      status = "failed";
+      error = isAppError(caught) && caught.code === "context_snapshot_failed"
+        ? { code: caught.code, message: caught.message }
+        : { code: "draft_save_failed", message: "草稿暂时存不上，已写文字仍在这次任务中，请先恢复草稿" };
+    }
+    return finishTask(taskId, status, {
+      text: job.text, first_token_ms: job.firstTokenMs, proposal_id: proposalId, stop_reason: stopReason,
+      error_code: error?.code ?? null, error_message: error?.message ?? null,
+    });
   } catch {
     status = "failed";
-    error = { code: "draft_save_failed", message: "草稿暂时存不上，已写文字仍在这次任务中，可以继续写或重试" };
+    error = { code: "task_save_failed", message: "任务状态保存失败，请检查磁盘空间并重新打开写作室" };
+    try {
+      return finishTask(taskId, status, {
+        text: job.text, proposal_id: proposalId, error_code: error.code, error_message: error.message,
+      });
+    } catch {
+      finalWriteFailed = true;
+      console.error("[tasks] 无法写入最终任务状态", taskId);
+      return null;
+    }
+  } finally {
+    job.input.onSettled?.(taskId, status, proposalId, error);
   }
-  return finishTask(taskId, status, {
-    text: job.text,
-    first_token_ms: job.firstTokenMs,
-    proposal_id: proposalId,
-    stop_reason: stopReason,
-    error_code: error?.code ?? null,
-    error_message: error?.message ?? null,
-  });
 }
 
 const OUTPUT_LIMIT_ERROR = {
@@ -279,7 +296,10 @@ async function runJob(taskId: string, job: LiveJob): Promise<void> {
           job.firstTokenMs = Date.now() - startedAt;
           flushTask(taskId, job);
         } else if (!job.flushTimer) {
-          job.flushTimer = setTimeout(() => flushTask(taskId, job), 900);
+          job.flushTimer = setTimeout(() => {
+            try { flushTask(taskId, job); }
+            catch { console.error("[tasks] 暂存失败，将在任务结束时重试", taskId); }
+          }, 900);
         }
         publish(job.input.bookId, "task", {
           taskId,
@@ -519,6 +539,7 @@ export async function drainWriteTasks(): Promise<void> {
     await Promise.allSettled(activeWrites);
 
     while (backgroundPromises.size > 0) await Promise.allSettled([...backgroundPromises]);
+    if (finalWriteFailed) throw new Error("写作任务未能写入最终状态");
   } finally {
     backgroundDraining = false;
   }

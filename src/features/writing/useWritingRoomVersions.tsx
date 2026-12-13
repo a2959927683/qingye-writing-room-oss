@@ -21,7 +21,10 @@ const ConflictMergeModal = lazy(async () => ({ default: (await import("../confli
 const SourcesPanelModal = lazy(async () => ({ default: (await import("../sources/SourcesPanelModal")).SourcesPanelModal }));
 const TrashModal = lazy(async () => ({ default: (await import("../trash/TrashModal")).TrashModal }));
 
+import type { PrepareArchive } from "../../pages/chapter-autosave";
+
 export interface UseWritingRoomVersionsArgs {
+  prepareArchive: PrepareArchive;
   bookId: string;
   lineId: string;
   chapterId: string | undefined;
@@ -47,6 +50,7 @@ export function useWritingRoomVersions({
   isWriting,
   onStopWriting,
   onArchivesUpdated,
+  prepareArchive,
   onSelectChapter,
   onOpenChecklist,
   onLineSwitched,
@@ -90,19 +94,23 @@ export function useWritingRoomVersions({
   const handleQuickArchive = useCallback(async () => {
     try {
       const stamp = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-      const res = await api<{ archives: ArchiveEntry[]; alreadyCurrent?: boolean }>(
+      const prepared = await prepareArchive();
+      const res = await api<{ archives: ArchiveEntry[]; alreadyCurrent?: boolean; lineId: string }>(
         `/api/books/${bookId}/archives`,
         {
           method: "POST",
-          body: jsonBody({ name: `快捷存档 ${stamp}` }),
+          body: jsonBody({ ...prepared.params, name: `快捷存档 ${stamp}` }),
         },
       );
-      onArchivesUpdated(res.archives);
+      if (prepared.isCurrent()) {
+        onArchivesUpdated(res.archives);
+        if (res.lineId !== lineId) onLineSwitched(res.lineId);
+      }
       onShowToast(res.alreadyCurrent ? "当前正文与上次手动存档一致" : "已通过快捷键保存手动存档点", "success");
     } catch (caught) {
       onShowToast(caught instanceof Error ? caught.message : "快捷存档失败", "error");
     }
-  }, [bookId, onArchivesUpdated, onShowToast]);
+  }, [bookId, lineId, prepareArchive, onArchivesUpdated, onLineSwitched, onShowToast]);
 
   useDesktopShortcuts({
     enabled: true,
@@ -141,15 +149,15 @@ export function useWritingRoomVersions({
   );
 
   const handleConfirmStayFile = useCallback(
-    async (mergedText: string) => {
+    async (mergedText: string, intent: "local" | "remote" | "custom") => {
       if (!stayConflict) return;
       const currentFile = stayConflict.files[stayConflictIndex];
       if (!currentFile) return;
 
       const nextChoice: { choice: "keep_source" | "use_fork" | "merged"; content?: string } =
-        mergedText === currentFile.sourceText
+        intent === "remote"
           ? { choice: "keep_source" }
-          : mergedText === currentFile.forkText
+          : intent === "local"
             ? { choice: "use_fork" }
             : { choice: "merged", content: mergedText };
 
@@ -164,18 +172,19 @@ export function useWritingRoomVersions({
       setStayBusy(true);
       setStayError(null);
       try {
-        const result = await resolveStayConflict(bookId, stayConflict.newLineId, nextMap);
+        const prepared = await prepareArchive();
+        const result = await resolveStayConflict(bookId, stayConflict, nextMap);
         setStayConflict(null);
         setStayResolutions({});
         onShowToast("合线冲突已合并并回填到原线", "success");
-        onLineSwitched(result.lineId);
+        if (prepared.isCurrent()) onLineSwitched(result.lineId);
       } catch (caught) {
         setStayError(caught instanceof Error ? caught.message : "提交合并结果失败，请重试");
       } finally {
         setStayBusy(false);
       }
     },
-    [bookId, onLineSwitched, onShowToast, stayConflict, stayConflictIndex, stayResolutions],
+    [bookId, prepareArchive, onLineSwitched, onShowToast, stayConflict, stayConflictIndex, stayResolutions],
   );
 
   const handleConfirmSourceAnnotation = useCallback(
@@ -315,10 +324,13 @@ export function useWritingRoomVersions({
       ) : null}
       {stayConflict && activeStayFile ? (
         <ConflictMergeModal
+          key={stayConflict.opId + "/" + activeStayFile.path}
           open
           title={`合线冲突合并（${stayConflictIndex + 1}/${stayConflict.files.length} · ${activeStayFile.label}）`}
-          localLabel="新分岔线版本"
-          remoteLabel="原线最新版本"
+          comparingLines
+          wholeFileOnly={activeStayFile.isJson}
+          localLabel={activeStayFile.forkDeleted ? "新分岔线（删除文件）" : "新分岔线版本"}
+          remoteLabel={activeStayFile.sourceDeleted ? "原线（删除文件）" : "原线最新版本"}
           localText={activeStayFile.forkText}
           remoteText={activeStayFile.sourceText}
           busy={stayBusy}

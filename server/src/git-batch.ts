@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { GIT_EXE } from "./config.js";
 
 function batchGitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -95,7 +96,7 @@ class CatFileBatchClient {
   private stderr = "";
 
   constructor(cwd: string) {
-    this.proc = spawn("git", ["cat-file", "--batch"], {
+    this.proc = spawn(GIT_EXE, ["cat-file", "--batch"], {
       cwd,
       env: batchGitEnv(),
       windowsHide: true,
@@ -205,10 +206,10 @@ function parseRawTreeEntries(buf: Buffer): Array<{ mode: string; name: string; o
   let pos = 0;
   while (pos < buf.length) {
     const sp = buf.indexOf(0x20, pos);
-    if (sp < 0) break;
+    if (sp < 0) throw new Error("Invalid archive tree");
     const mode = buf.subarray(pos, sp).toString("ascii");
     const nul = buf.indexOf(0x00, sp + 1);
-    if (nul < 0 || nul + 21 > buf.length) break;
+    if (nul < 0 || nul + 21 > buf.length) throw new Error("Truncated archive tree");
     const name = buf.subarray(sp + 1, nul).toString("utf8");
     const oid = buf.subarray(nul + 1, nul + 21).toString("hex");
     entries.push({ mode, name, oid });
@@ -256,13 +257,14 @@ export async function readCommitSnapshotBatch(
         const objs = await client.queryMany(queue.map((q) => q.oid));
         const nextQueue: Array<{ oid: string; prefix: string }> = [];
         objs.forEach((obj, idx) => {
-          if (obj.missing || obj.type !== "tree") return;
+          if (obj.missing || obj.type !== "tree") throw new Error("Missing archive tree");
           const { prefix } = queue[idx]!;
           for (const entry of parseRawTreeEntries(obj.data)) {
             const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
             if (entry.mode === "40000" || entry.mode === "040000") {
               if (WHITELIST_TREE_DIRS.has(rel)) nextQueue.push({ oid: entry.oid, prefix: rel });
             } else if (isAllowedPath(rel)) {
+              if (!/^100(644|755)$/.test(entry.mode) || /[\\/]/.test(entry.name)) throw new Error("Invalid archive entry");
               paths.push(rel);
               if (captureBlobs) blobs.push({ rel, oid: entry.oid });
             }
@@ -274,17 +276,14 @@ export async function readCommitSnapshotBatch(
     };
 
     const targetCollected = await collectTree(treeOid, true);
-    const headTrackedPaths =
-      headTreeObj && !headTreeObj.missing && headTreeObj.type === "tree"
-        ? (await collectTree(headTreeObj.oid, false)).paths
-        : [];
+    if (!headTreeObj || headTreeObj.missing || headTreeObj.type !== "tree") throw new Error("Missing HEAD tree");
+    const headTrackedPaths = (await collectTree(headTreeObj.oid, false)).paths;
 
     const blobObjs = await client.queryMany(targetCollected.blobs.map((b) => b.oid));
     const files = new Map<string, string>();
     blobObjs.forEach((obj, idx) => {
-      if (!obj.missing && obj.type === "blob") {
-        files.set(targetCollected.blobs[idx]!.rel, obj.data.toString("utf8"));
-      }
+      if (obj.missing || obj.type !== "blob") throw new Error("Missing archive file");
+      files.set(targetCollected.blobs[idx]!.rel, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(obj.data));
     });
 
     return {
@@ -303,7 +302,7 @@ export async function stagePathsFromStdin(cwd: string, paths: readonly string[])
   if (paths.length === 0) return;
   const normalized = paths.map((p) => p.replaceAll("\\", "/"));
   await new Promise<void>((resolve, reject) => {
-    const proc = spawn("git", ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+    const proc = spawn(GIT_EXE, ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], {
       cwd,
       env: batchGitEnv(),
       windowsHide: true,

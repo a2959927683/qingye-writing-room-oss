@@ -250,10 +250,9 @@ export async function replayOfflineChapters(bookId: string, ownerId?: string): P
   return results;
 }
 
-export async function discardOfflineChapter(snapshot: OfflineChapterSnapshot): Promise<void> {
-  const key = keyOf(snapshot);
-  await editRecord(key, (row) => ({
-    row: row?.latest.clientMutationId === snapshot.clientMutationId ? undefined : row,
-    result: null,
-  }));
+export async function discardOfflineChapter(snapshot: OfflineChapterSnapshot): Promise<boolean> {
+  return editRecord(keyOf(snapshot), (row) => {
+    const matches = row?.latest.clientMutationId === snapshot.clientMutationId;
+    return { row: matches ? undefined : row, result: matches };
+  });
 }

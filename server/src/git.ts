@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { readHeadFast, stagePathsFromStdin } from "./git-batch.js";
+import { GIT_EXE } from "./config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -21,7 +22,7 @@ function cleanGitEnv(): NodeJS.ProcessEnv {
 
 export async function runGitRaw(cwd: string, args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync("git", args, {
+    const { stdout } = await execFileAsync(GIT_EXE, args, {
       cwd,
       env: cleanGitEnv(),
       windowsHide: true,
@@ -114,7 +115,7 @@ export async function commitStagedOrNoop(
   const hasPaths = Boolean(paths && paths.length > 0);
   if (hasPaths) args.push("--pathspec-from-file=-", "--pathspec-file-nul");
   const res = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    const proc = spawn("git", args, { cwd, env: { ...cleanGitEnv(), LC_ALL: "C" }, windowsHide: true });
+    const proc = spawn(GIT_EXE, args, { cwd, env: { ...cleanGitEnv(), LC_ALL: "C" }, windowsHide: true });
     let stdout = "";
     let stderr = "";
     proc.stdout.on("data", (c: Buffer) => { stdout += c.toString("utf8"); });

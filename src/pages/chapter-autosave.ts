@@ -42,6 +42,8 @@ async function sendChapter(snapshot: OfflineChapterSnapshot): Promise<SavedChapt
   return response.chapter;
 }
 
+export type PrepareArchive = ReturnType<typeof useChapterAutosave>["prepareArchive"];
+
 export function useChapterAutosave(
   bookId: string,
   lineId: string,
@@ -59,6 +61,9 @@ export function useChapterAutosave(
   const versionRef = useRef("");
   const textRef = useRef("");
   const dirtyRef = useRef(false);
+  const composingRef = useRef(false);
+  const activeScope = useRef(bookId + "/" + lineId);
+  activeScope.current = bookId + "/" + lineId;
   const revision = useRef(0);
   const stashed = useRef<Promise<boolean>>(Promise.resolve(true));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -206,9 +211,39 @@ export function useChapterAutosave(
   }, [bookId, lineId, editSessionId, ownerId, saveNow, setState]);
 
   const flush = useCallback(async () => {
-    const ok = await saveNow();
-    return ok && (!dirtyRef.current || await saveNow());
+    if (composingRef.current) {
+      // compositionend may have scheduled the final syllable for the next frame.
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 100);
+        requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+      });
+    }
+    if (composingRef.current || !await saveNow()) return false;
+    if (dirtyRef.current && !await saveNow()) return false;
+    return !dirtyRef.current && !composingRef.current;
   }, [saveNow]);
+
+  const prepareArchive = useCallback(async () => {
+    const chapterId = chapterIdRef.current;
+    const sameTarget = () => activeScope.current === bookId + "/" + lineId && chapterIdRef.current === chapterId &&
+      session === apiSessionRevision();
+    if (!await flush() || !sameTarget() || failure) {
+      throw new Error("正文尚未保存或存在冲突，请先处理后再试");
+    }
+    const savedRevision = revision.current;
+    const edit = lastEditRef.current;
+    if (edit && (edit.lineId !== lineId || edit.chapterId !== chapterId || edit.version !== versionRef.current)) {
+      throw new Error("正在切换剧情线，请核对正文后再试");
+    }
+    const params = {
+      targetLineId: lineId, chapterId: chapterId || undefined, version: versionRef.current,
+      editSessionId: edit?.editSessionId, clientMutationId: edit?.clientMutationId,
+    };
+    return {
+      params,
+      isCurrent: () => sameTarget() && revision.current === savedRevision && !dirtyRef.current && !composingRef.current,
+    };
+  }, [bookId, lineId, session, flush, failure]);
 
   const depart = useCallback((useBeacon = false) => {
     const edit = lastEditRef.current;
@@ -256,6 +291,7 @@ export function useChapterAutosave(
     useLocal: boolean,
     mergedText?: string,
   ) {
+    const initialRevision = revision.current;
     const latest = await listOfflineChapters(bookId, ownerId);
     const exact = latest.find((row) => row.editSessionId === snapshot.editSessionId && row.lineId === snapshot.lineId && row.chapterId === snapshot.chapterId);
     if (exact?.clientMutationId !== snapshot.clientMutationId) {
@@ -269,14 +305,16 @@ export function useChapterAutosave(
     if (typeof mergedText !== "string" && !useLocal && result.version !== current.version) {
       throw new Error("服务器上的正文又变了，请重新比较，两份正文都还在");
     }
-    await discardOfflineChapter(snapshot);
+    if (revision.current !== initialRevision || !await discardOfflineChapter(snapshot) || revision.current !== initialRevision) {
+      throw new Error("比较期间本机正文又有改动，请重新比较，最新暂存已保留");
+    }
     if (snapshot.editSessionId === editSessionId) resetSessionId(createOfflineEditSessionId());
     setFailure(null);
     return { ...result, lineId: result.lineId ?? targetLine };
   }
 
   return {
-    chapterIdRef, versionRef, textRef, dirtyRef, adoptServer, recover, saveNow, change, flush, depart,
+    chapterIdRef, versionRef, textRef, dirtyRef, adoptServer, recover, saveNow, change, flush, prepareArchive, composingRef, depart,
     state, failure, warning: failure?.message ?? error, resolve,
   };
 }

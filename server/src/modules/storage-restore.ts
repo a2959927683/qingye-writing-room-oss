@@ -1,8 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { countWords } from "../../../shared/text.js";
-import { deleteMemoryRunsForLine, replaceChapterWordCountsForLine } from "../db.js";
+import { normalizeFramework } from "./framework.js";
+import { getDb, insertCreatedRecord, deleteMemoryRunsForLine, replaceChapterWordCountsForLine } from "../db.js";
 import { AppError } from "../errors.js";
 import { readFileIfExists, runGit, writeFileAtomic } from "../git.js";
 import { readCommitSnapshotBatch } from "../git-batch.js";
@@ -34,34 +35,107 @@ export function registerBookRestoreListener(listener: RestoreListener): () => vo
   return () => restoreListeners.delete(listener);
 }
 
-async function syncRestoredWordCounts(
-  bookId: string,
-  lineId: string,
-  cwd: string,
-  preloadedFiles?: ReadonlyMap<string, string>,
-): Promise<void> {
-  const rawFramework = preloadedFiles?.get("framework.json") ?? (await readFileIfExists(path.join(cwd, "framework.json")));
-  const entries: Array<{ chapterId: string; version: string; wordCount: number }> = [];
-  if (rawFramework) {
-    try {
-      const parsed = JSON.parse(rawFramework) as { parts?: Array<{ chapters?: Array<{ id?: string }> }> };
-      if (Array.isArray(parsed.parts)) {
-        for (const part of parsed.parts) {
-          if (!Array.isArray(part?.chapters)) continue;
-          for (const chapter of part.chapters) {
-            if (typeof chapter?.id !== "string" || !CHAPTER_ID.test(chapter.id)) continue;
-            const rel = `manuscript/${chapter.id}.txt`;
-            const body = (preloadedFiles ? preloadedFiles.get(rel) : await readFileIfExists(path.join(cwd, rel))) ?? "";
-            const version = createHash("sha256").update(body, "utf8").digest("hex").slice(0, 16);
-            entries.push({ chapterId: chapter.id, version, wordCount: countWords(body) });
-          }
-        }
-      }
-    } catch {
-
-    }
+function restoredCounts(bookId: string, files: ReadonlyMap<string, string>) {
+  try {
+    const book = JSON.parse(files.get("book.json") ?? "");
+    if (book.id !== bookId) throw new Error("book mismatch");
+    const framework = normalizeFramework(JSON.parse(files.get("framework.json") ?? ""));
+    return framework.parts.flatMap((part) => part.chapters.map(({ id: chapterId }) => {
+      if (!CHAPTER_ID.test(chapterId)) throw new Error("invalid chapter");
+      // Outlined chapters need not have a manuscript file yet.
+      const body = files.get(`manuscript/${chapterId}.txt`) ?? "";
+      const version = createHash("sha256").update(body, "utf8").digest("hex").slice(0, 16);
+      return { chapterId, version, wordCount: countWords(body) };
+    }));
+  } catch {
+    throw new AppError("invalid_archive", "存档中的书籍信息或框架不完整，未覆盖当前稿件", 409);
   }
-  replaceChapterWordCountsForLine(bookId, lineId, entries);
+}
+
+type RestoreIntent = { safety: string; target: string; token: string };
+
+function clearIntent(bookId: string): void {
+  getDb().prepare("DELETE FROM created_records WHERE request_id = ? AND kind = 'archive_restore'")
+    .run("archive_restore:" + bookId);
+}
+
+function invalidateRestoredFiles(bookId: string, lineId: string): void {
+  invalidateFileCachesInDir(lineDir(bookId, lineId));
+  for (const listener of restoreListeners) listener(bookId, lineId);
+}
+
+function finishRestore(bookId: string, lineId: string, archive: string, files: ReadonlyMap<string, string>): void {
+  // Each step is idempotent. The journal is retired last, never between filesystem and SQLite.
+  invalidateRestoredFiles(bookId, lineId);
+  replaceChapterWordCountsForLine(bookId, lineId, restoredCounts(bookId, files));
+  deleteMemoryRunsForLine(bookId, lineId);
+  clearIntent(bookId);
+  for (const topic of ["manuscript", "framework", "lore", "memory", "foreshadowing", "archive"] as const) {
+    publish(bookId, topic, { lineId, restored: true, archive });
+  }
+}
+
+async function applySnapshot(cwd: string, files: ReadonlyMap<string, string>, other?: ReadonlyMap<string, string>) {
+  const paths = new Set([...await collectDiskWhitelistPaths(cwd), ...files.keys()]);
+  const edits: Array<[string, string | undefined]> = [];
+  for (const rel of paths) {
+    const file = path.join(cwd, ...rel.split("/"));
+    const existing = (await readFileIfExists(file)) ?? undefined;
+    const desired = files.get(rel);
+    if (existing === desired) continue;
+    // Do not overwrite third-party edits made while the app was stopped.
+    if (other && existing !== other.get(rel)) {
+      throw new AppError("archive_external_change", "中断后发现额外的文件变更，已保留现场，请先备份并核对", 409);
+    }
+    edits.push([file, desired]);
+  }
+  for (const [file, content] of edits) {
+    if (content === undefined) await fs.rm(file, { force: true });
+    else await writeFileAtomic(file, content);
+  }
+  return [...paths];
+}
+
+async function verifyCommit(cwd: string, hash: string, files: ReadonlyMap<string, string>) {
+  const saved = await readCommitSnapshotBatch(cwd, hash, isWhitelistBookPath);
+  if (!saved || saved.files.size !== files.size || [...files].some(([p, v]) => saved.files.get(p) !== v)) {
+    throw new AppError("restore_mismatch", "恢复提交与原存档不一致，已暂停后续写入", 500);
+  }
+}
+
+// Called under the book lock after a failed write, or at startup before accepting any requests.
+async function resumeRestore(bookId: string, lineId: string, intent: RestoreIntent): Promise<string | null> {
+  const cwd = lineDir(assertBookId(bookId), assertLineId(lineId));
+  const { safety, target, token } = intent;
+  if (![safety, target].every(h => /^[a-f0-9]{40}$/.test(h)) || !/^[a-f0-9-]{36}$/.test(token)) {
+    throw new Error("Invalid restore journal");
+  }
+  const head = await runGit(cwd, ["rev-parse", "HEAD"]);
+  const original = await readCommitSnapshotBatch(cwd, safety, isWhitelistBookPath);
+  const expected = await readCommitSnapshotBatch(cwd, target, isWhitelistBookPath);
+  if (!original || !expected) throw new Error("Missing recovery archive");
+  if (head === safety) {
+    await applySnapshot(cwd, original.files, expected.files);
+    await runGit(cwd, ["reset", "HEAD"]); // Only the index, not a hard reset.
+    invalidateRestoredFiles(bookId, lineId);
+    clearIntent(bookId);
+    return null;
+  }
+  const message = await runGit(cwd, ["log", "-1", "--format=%P%n%B"]);
+  if (!message.startsWith(safety + "\n") || !message.endsWith("Qingye-Restore: " + token)) {
+    throw new AppError("restore_head_changed", "恢复中断后剧情线已改变，已保留现场，请先备份并核对", 409);
+  }
+  await verifyCommit(cwd, head, expected.files);
+  await applySnapshot(cwd, expected.files, original.files);
+  finishRestore(bookId, lineId, head, expected.files);
+  return head;
+}
+
+export async function recoverArchiveRestores(): Promise<void> {
+  const rows = getDb().prepare("SELECT * FROM created_records WHERE kind = 'archive_restore'").all();
+  for (const row of rows) {
+    await resumeRestore(String(row.book_id), String(row.line_id), JSON.parse(String(row.result_json)));
+  }
 }
 
 export interface RestoreArchiveResult {
@@ -95,70 +169,35 @@ export async function restoreBookArchive(
 
     const shortTarget = snapshot.resolvedHash.slice(0, 7);
     const targetSubject = snapshot.subject || shortTarget;
+    const { files } = snapshot;
+    restoredCounts(bookId, files); // Fail before touching the working copy.
     const safety = await commitWhitelistState(cwd, `恢复前（还原 ${shortTarget} 前自动保存）`, true, snapshot.headTrackedPaths);
-
-    const { targetPaths, files: targetFiles } = snapshot;
-
-    const currentDiskPaths = await collectDiskWhitelistPaths(cwd);
-    const touchedPaths = [...new Set([...currentDiskPaths, ...targetPaths])];
-    const previousDisk = new Map<string, string | null>();
-    for (const rel of touchedPaths) {
-      previousDisk.set(rel, await readFileIfExists(path.join(cwd, ...rel.split("/"))));
-    }
-
+    const intent: RestoreIntent = { safety: safety.hash, target: snapshot.resolvedHash, token: randomUUID() };
     const restoreMessage = `恢复到：${targetSubject} (${shortTarget})`;
-    let committed: { hash: string; hadChanges: boolean };
+    insertCreatedRecord({
+      request_id: "archive_restore:" + bookId, book_id: bookId, line_id: lineId,
+      kind: "archive_restore", result_json: JSON.stringify(intent), created_at: new Date().toISOString(),
+    });
+    let archive: string;
     try {
-      for (const rel of currentDiskPaths) {
-        if (!targetFiles.has(rel)) {
-          await fs.rm(path.join(cwd, ...rel.split("/")), { force: true });
-        }
-      }
-
-      for (const [rel, content] of targetFiles.entries()) {
-        const filePath = path.join(cwd, ...rel.split("/"));
-        const existing = previousDisk.get(rel) ?? null;
-        if (existing !== content) {
-          await writeFileAtomic(filePath, content);
-        }
-      }
-
-      committed = await commitWhitelistState(cwd, restoreMessage, true, targetPaths);
+      const touchedPaths = await applySnapshot(cwd, files);
+      // Include removals, not just paths present in the target archive.
+      const message = restoreMessage + "\n\nQingye-Restore: " + intent.token;
+      archive = (await commitWhitelistState(cwd, message, true, touchedPaths)).hash;
     } catch (error) {
-      for (const [rel, original] of previousDisk.entries()) {
-        const filePath = path.join(cwd, ...rel.split("/"));
-        if (original === null) {
-          await fs.rm(filePath, { force: true }).catch(() => undefined);
-        } else {
-          await writeFileAtomic(filePath, original).catch(() =>
-            fs.writeFile(filePath, original, "utf8").catch(() => undefined),
-          );
-        }
-      }
-      await runGit(cwd, ["reset", "HEAD"]).catch(() => undefined);
-      throw error;
+      const recovered = await resumeRestore(bookId, lineId, intent);
+      if (!recovered) throw error;
+      return { archive: recovered, safetyArchive: safety.hash, targetHash: snapshot.resolvedHash, message: restoreMessage };
     }
-
-    for (const listener of restoreListeners) {
-      try {
-        listener(bookId, lineId);
-      } catch (error) {
-        console.error("[storage] 恢复钩子执行失败", error);
-      }
+    try {
+      await verifyCommit(cwd, archive, files);
+      finishRestore(bookId, lineId, archive, files);
+    } catch {
+      throw new AppError("restore_pending", "已写入恢复提交，核对存档和重建统计尚未完成，请重启后再编辑", 500);
     }
-    invalidateFileCachesInDir(cwd);
-    await syncRestoredWordCounts(bookId, lineId, cwd, targetFiles);
-    deleteMemoryRunsForLine(bookId, lineId);
-
-    publish(bookId, "manuscript", { lineId, restored: true, archive: committed.hash });
-    publish(bookId, "framework", { lineId, restored: true, archive: committed.hash });
-    publish(bookId, "lore", { lineId, restored: true, archive: committed.hash });
-    publish(bookId, "memory", { lineId, restored: true, archive: committed.hash });
-    publish(bookId, "foreshadowing", { lineId, restored: true, archive: committed.hash });
-    publish(bookId, "archive", { lineId, restored: true, archive: committed.hash });
 
     return {
-      archive: committed.hash,
+      archive,
       safetyArchive: safety.hash,
       targetHash: snapshot.resolvedHash,
       message: restoreMessage,

@@ -1,7 +1,7 @@
 {
   "name": "qingye-writing-room",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "engines": {
     "node": ">=24.9.0"
@@ -9,7 +9,9 @@
   "scripts": {
     "build": "vite build",
     "start": "node --import tsx start.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit",
+    "test": "node --import tsx scripts/test-archives.mjs && node --import tsx scripts/test-merge.mjs && node --import tsx scripts/test-writing-live.mjs && node --import tsx scripts/test-writing-recovery.mjs && node --import tsx scripts/test-shutdown.mjs",
+    "test:live": "node --import tsx scripts/test-writing-live.mjs --live"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.4.0",

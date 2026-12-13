@@ -98,7 +98,7 @@ function normalizeChapter(raw: ChapterWithHook): ChapterWithHook {
   };
 }
 
-function normalizeFramework(parsed: unknown): EditableFramework {
+export function normalizeFramework(parsed: unknown): EditableFramework {
   if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as EditableFramework).parts)) {
     throw new Error("framework shape");
   }

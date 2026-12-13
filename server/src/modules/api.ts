@@ -80,6 +80,7 @@ import {
   lineDir,
   listArchives,
   restoreBookArchive,
+  withBookLock,
   withLineLock,
 } from "./storage.js";
 import {
@@ -143,6 +144,7 @@ import {
   compareVersions,
   configureStoryLines,
   departChapter,
+  prepareArchiveTarget,
   finishChapterOnLine,
   forkFromArchive,
   getStayConflictDetail,
@@ -915,14 +917,16 @@ export function createApi(): Hono {
     const lineId = assertLineId(c.req.param("lineId"));
     const body = await readJsonBody(c);
     const rawRes = jsonObject(body.resolutions) ?? {};
-    const resolutions: Record<string, { choice: "keep_source" | "use_fork" | "merged"; content?: string }> = {};
+    const resolutions: Record<string, { choice: "keep_source" | "use_fork" | "merged"; content?: string }> = Object.create(null);
     for (const [k, v] of Object.entries(rawRes)) {
-      if (!v || typeof v !== "object") continue;
-      const obj = v as { choice?: unknown; content?: unknown };
-      const choice = obj.choice === "keep_source" || obj.choice === "merged" ? obj.choice : "use_fork";
+      const obj = jsonObject(v);
+      const choice = obj?.choice;
+      if (!obj || (choice !== "keep_source" && choice !== "merged" && choice !== "use_fork")) {
+        throw new AppError("line_stay_incomplete", "请选择有效的冲突处理方式", 400);
+      }
       resolutions[k] = { choice, ...(typeof obj.content === "string" ? { content: obj.content } : {}) };
     }
-    return c.json(await resolveStayConflicts(bookId, lineId, resolutions, requestDeviceId(c)));
+    return c.json(await resolveStayConflicts(bookId, lineId, resolutions, stringField(body, "opId"), stringField(body, "previewDigest")));
   });
 
   app.get("/api/books/:id/framework", async (c) => {
@@ -1414,6 +1418,7 @@ export function createApi(): Hono {
       chapterId,
       {
         confirm: body.confirm === true,
+        finishPrevious: stringField(body, "finishPrevious"),
         fresh: body.fresh === true,
         replaceTaskId: optionalId(body.replaceTaskId, assertTaskId),
         continueFrom: typeof body.continueFrom === "string" ? body.continueFrom : "",
@@ -1550,28 +1555,45 @@ export function createApi(): Hono {
     return c.json({ archives: await archivesOf(bookId, lineId) });
   });
 
+  async function archiveTarget(c: Context, bookId: string, body: JsonObject, restoring: boolean) {
+    const current = await requestLineId(c, bookId);
+    const lineId = optionalId(body.targetLineId, assertLineId) ?? current;
+    if (lineId !== current) throw new AppError("archive_stale", "剧情线已切换，请核对后重试", 409);
+    return prepareArchiveTarget(bookId, lineId, {
+      chapterId: optionalId(body.chapterId, assertChapterId),
+      version: stringField(body, "version"),
+      editSessionId: optionalId(body.editSessionId, assertRequestId),
+      clientMutationId: optionalId(body.clientMutationId, assertRequestId),
+    }, requestDeviceId(c), restoring);
+  }
+
   app.post("/api/books/:id/archives", async (c) => {
     const bookId = assertBookId(c.req.param("id"));
-    const lineId = await requestLineId(c, bookId);
     const body = await readJsonBody(c);
-    const result = await createManualArchive(bookId, typeof body.name === "string" ? body.name : "", lineId);
-    invalidateArchiveCache(bookId, lineId);
-    return c.json({
-      ok: true,
-      ...result,
-      archives: await archivesOf(bookId, lineId),
-    }, result.created ? 201 : 200);
+    const name = stringField(body, "name").trim();
+    if (!name) throw new AppError("invalid_archive_name", "请填写存档点名称", 400);
+    return withBookLock(bookId, async () => {
+      const lineId = await archiveTarget(c, bookId, body, false);
+      const result = await createManualArchive(bookId, name, lineId);
+      invalidateArchiveCache(bookId, lineId);
+      return c.json({
+        ok: true, lineId, ...result,
+        archives: await archivesOf(bookId, lineId),
+      }, result.created ? 201 : 200);
+    });
   });
 
   app.post("/api/books/:id/archives/:hash/restore", async (c) => {
     const bookId = assertBookId(c.req.param("id"));
-    const lineId = await requestLineId(c, bookId);
-    const result = await restoreBookArchive(bookId, c.req.param("hash"), lineId);
-    invalidateArchiveCache(bookId, lineId);
-    return c.json({
-      ok: true,
-      ...result,
-      archives: await archivesOf(bookId, lineId),
+    const body = await readOptionalJsonBody(c);
+    return withBookLock(bookId, async () => {
+      const lineId = await archiveTarget(c, bookId, body, true);
+      const result = await restoreBookArchive(bookId, c.req.param("hash"), lineId);
+      invalidateArchiveCache(bookId, lineId);
+      return c.json({
+        ok: true, lineId, ...result,
+        archives: await archivesOf(bookId, lineId),
+      });
     });
   });
 

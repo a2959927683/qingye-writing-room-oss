@@ -40,7 +40,17 @@ export function runRetentionSweep(
       .prepare(
         `UPDATE tasks SET text = ''
          WHERE status IN ('complete', 'stopped', 'failed', 'truncated', 'interrupted')
-           AND text != '' AND COALESCE(finished_at, updated_at, created_at) < ?`,
+           AND text != '' AND COALESCE(finished_at, updated_at, created_at) < ?
+           AND (kind NOT IN ('write','prewrite','batch_write') OR EXISTS (
+             SELECT 1 FROM proposals p
+             WHERE p.id = tasks.proposal_id AND p.book_id = tasks.book_id AND p.line_id = tasks.line_id
+               AND p.kind = 'chapter_draft'
+               AND (p.status IN ('approved','rejected','expired','superseded') OR
+                 CASE WHEN json_valid(p.payload_json) THEN
+                   json_extract(p.payload_json,'$.draft.status') <> 'writing' AND
+                   length(trim(json_extract(p.payload_json,'$.draft.text'))) > 0
+                 ELSE 0 END)
+           ))`,
       )
       .run(taskCutoff);
 
@@ -52,7 +62,8 @@ export function runRetentionSweep(
              SELECT proposal_id,
                ROW_NUMBER() OVER (PARTITION BY book_id, line_id ORDER BY created_at DESC, rowid DESC) AS rn
              FROM context_snapshots
-           ) WHERE rn > ?
+           ) AS ranked WHERE rn > ?
+             AND NOT EXISTS (SELECT 1 FROM proposals p WHERE p.id = ranked.proposal_id AND p.status = 'pending')
          )`,
       )
       .run(maxSnapshots);

@@ -4,6 +4,7 @@ import { Modal } from "../../components/Modal";
 import { ActionGuard } from "../../lib/action-guard";
 import {
   assembleMergedText,
+  mergeSelection,
   buildMergeBlocks,
   type MergeBlock,
   type MergeBlockChoice,
@@ -35,13 +36,15 @@ export interface ConflictMergeModalProps {
   busy?: boolean;
   error?: string | null;
   onClose: () => void;
-  onConfirm: (mergedText: string) => Promise<void> | void;
+  wholeFileOnly?: boolean;
+  comparingLines?: boolean;
+  onConfirm: (mergedText: string, intent: MergeChoiceKind) => Promise<void> | void;
 }
 
 function defaultCustomPrefill(block: MergeBlock, current: MergeBlockChoice): string {
   if (current.customText !== undefined) return current.customText;
   if (block.localText && block.remoteText && block.localText !== block.remoteText) {
-    return `${block.localText}\n\n${block.remoteText}`;
+    return block.localText + (block.localText.endsWith("\n") ? "" : "\n") + block.remoteText;
   }
   return block.localText || block.remoteText;
 }
@@ -54,6 +57,8 @@ export function ConflictMergeModal({
   localText,
   remoteText,
   busy = false,
+  wholeFileOnly = false,
+  comparingLines = false,
   error = null,
   onClose,
   onConfirm,
@@ -65,6 +70,7 @@ export function ConflictMergeModal({
   );
 
   const [choices, setChoices] = useState<Record<string, MergeBlockChoice>>({});
+  const [selectedSide, setSelectedSide] = useState<"local" | "remote">("local");
   const [manualPreview, setManualPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -85,12 +91,14 @@ export function ConflictMergeModal({
         initial[block.id] = { mode: "local" };
       }
     }
+    setSelectedSide("local");
     setChoices(initial);
     setManualPreview(null);
   }, [open, blocks]);
 
-  const assembledText = useMemo(() => assembleMergedText(blocks, choices), [blocks, choices]);
-  const finalMergedText = manualPreview ?? assembledText;
+  const { text: finalMergedText, intent } = useMemo(() =>
+    mergeSelection(localText, remoteText, blocks, choices, selectedSide, manualPreview),
+    [localText, remoteText, blocks, choices, selectedSide, manualPreview]);
   const isBusy = busy || submitting;
 
   function applyAll(mode: "local" | "remote"): void {
@@ -98,6 +106,7 @@ export function ConflictMergeModal({
     for (const block of conflictBlocks) {
       next[block.id] = { mode };
     }
+    setSelectedSide(mode);
     setChoices(next);
     setManualPreview(null);
   }
@@ -144,7 +153,7 @@ export function ConflictMergeModal({
 
     setSubmitting(true);
     try {
-      await onConfirm(finalMergedText);
+      await onConfirm(finalMergedText, intent);
     } finally {
       guard.finish(round);
       setSubmitting(false);
@@ -159,25 +168,27 @@ export function ConflictMergeModal({
             <span className="chip chip-warning">
               共 {conflictBlocks.length} 处差异段落
             </span>
-            <span className="meta-text">逐段决定保留哪一侧，或在下方直接微调最终正文。</span>
+            <span className="meta-text">{wholeFileOnly ? "结构化文件请整份选择，不能逐段拼接。" : "逐段决定保留哪一侧，或在下方直接微调最终正文。"}</span>
           </div>
 
           <div className="conflict-quick-actions">
             <button
               type="button"
               className="btn btn-sm btn-outline"
+              aria-pressed={intent === "local"}
               onClick={() => applyAll("local")}
               disabled={isBusy}
             >
-              全部保留我的
+              {comparingLines ? "全部采用" + localLabel : "全部保留我的"}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline"
+              aria-pressed={intent === "remote"}
               onClick={() => applyAll("remote")}
               disabled={isBusy}
             >
-              全部采用服务器最新
+              {comparingLines ? "全部采用" + remoteLabel : "全部采用服务器最新"}
             </button>
           </div>
         </div>
@@ -200,7 +211,7 @@ export function ConflictMergeModal({
           </label>
         </div>
 
-        <div className="conflict-block-list">
+        {!wholeFileOnly && <div className="conflict-block-list">
           {blocks.length === 0 ? (
             <div className="conflict-empty">两侧正文均为空，无冲突段落。</div>
           ) : (
@@ -227,7 +238,7 @@ export function ConflictMergeModal({
                         onClick={() => selectBlockMode(block, "local")}
                         disabled={isBusy}
                       >
-                        保留我的
+                        {comparingLines ? "采用新分岔线" : "保留我的"}
                       </button>
                       <button
                         type="button"
@@ -236,7 +247,7 @@ export function ConflictMergeModal({
                         onClick={() => selectBlockMode(block, "remote")}
                         disabled={isBusy}
                       >
-                        采用服务器最新
+                        {comparingLines ? "保留原线" : "采用服务器最新"}
                       </button>
                       <button
                         type="button"
@@ -294,12 +305,12 @@ export function ConflictMergeModal({
               );
             })
           )}
-        </div>
+        </div>}
 
         <section className="conflict-preview-section" aria-label="最终合并预览">
           <div className="conflict-preview-head">
             <label htmlFor="conflict-final-preview" className="conflict-block-title">
-              最终合并预览
+              最终合并预览（{intent === "local" ? localLabel : intent === "remote" ? remoteLabel : "自定义"}）
             </label>
             {manualPreview !== null ? (
               <button
@@ -316,6 +327,7 @@ export function ConflictMergeModal({
             id="conflict-final-preview"
             className="textarea conflict-preview-textarea"
             value={finalMergedText}
+            readOnly={wholeFileOnly}
             onChange={(event) => setManualPreview(event.target.value)}
             disabled={isBusy}
           />

@@ -6,9 +6,11 @@ import { useToast } from "../../context/Toast";
 import { api, jsonBody } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
 import { forkLineFromArchive } from "../lines/lines-api";
+import type { PrepareArchive } from "../../pages/chapter-autosave";
 import "./archive-panel.css";
 
 interface ManualArchiveResponse {
+  lineId: string;
   archive: string;
   created: boolean;
   alreadyCurrent: boolean;
@@ -26,6 +28,7 @@ export function ArchivePanel({
   bookId,
   archives,
   onArchivesUpdated,
+  prepareArchive,
   onRestored,
   onForkedLine,
   onOpenCompare,
@@ -35,6 +38,7 @@ export function ArchivePanel({
   bookId: string;
   archives: ArchiveEntry[];
   onArchivesUpdated: (next: ArchiveEntry[]) => void;
+  prepareArchive: PrepareArchive;
   onRestored: () => Promise<void> | void;
   onForkedLine?: (lineId: string) => Promise<void> | void;
   onOpenCompare?: () => void;
@@ -63,11 +67,15 @@ export function ArchivePanel({
     setCreating(true);
     setError(null);
     try {
+      const prepared = await prepareArchive();
       const res = await api<ManualArchiveResponse>(`/api/books/${bookId}/archives`, {
         method: "POST",
-        body: jsonBody({ name: name.trim() }),
+        body: jsonBody({ ...prepared.params, name: name.trim() }),
       });
-      onArchivesUpdated(res.archives);
+      if (prepared.isCurrent()) {
+        onArchivesUpdated(res.archives);
+        if (res.lineId !== prepared.params.targetLineId) await onForkedLine?.(res.lineId);
+      }
       if (res.alreadyCurrent) {
         showToast("当前内容与上次相同手动存档一致，已保留现有存档点", "info");
       } else {
@@ -88,13 +96,16 @@ export function ArchivePanel({
     setRestoring(true);
     setError(null);
     try {
+      const prepared = await prepareArchive();
       const res = await api<RestoreArchiveResponse>(
         `/api/books/${bookId}/archives/${confirmTarget.hash}/restore`,
-        { method: "POST" },
+        { method: "POST", body: jsonBody(prepared.params) },
       );
-      onArchivesUpdated(res.archives);
       setConfirmTarget(null);
-      await onRestored();
+      if (prepared.isCurrent()) {
+        onArchivesUpdated(res.archives);
+        await onRestored();
+      }
       showToast("已恢复整本书，并自动留存“恢复前”快照", "success");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "恢复整书失败，请重试");
@@ -116,11 +127,12 @@ export function ArchivePanel({
     setForking(true);
     setError(null);
     try {
+      const prepared = await prepareArchive();
       const res = await forkLineFromArchive(bookId, forkTarget.hash, clean);
       setForkTarget(null);
       setForkName("");
       showToast(`已从存档分出新剧情线「${res.line.name}」`, "success");
-      await onForkedLine?.(res.line.id);
+      if (prepared.isCurrent()) await onForkedLine?.(res.line.id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "从存档分线失败，请重试");
     } finally {

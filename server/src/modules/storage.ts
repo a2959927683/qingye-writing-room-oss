@@ -4,11 +4,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { currentTenantId, tenantBooksDir, tenantScopeKey } from "../tenant.js";
+import { GIT_EXE } from "../config.js";
 import { getOrComputeRequestCache } from "../request-cache.js";
 import { countWords } from "../../../shared/text.js";
 import { createHash } from "node:crypto";
 import {
   getDb,
+  getCreatedRecord,
   getSetting,
   saveChapterWordCount,
 } from "../db.js";
@@ -257,6 +259,7 @@ export const MANUAL_ARCHIVE_PREFIX = "手动存档：";
 
 export {
   recoverBookGitLocks,
+  recoverArchiveRestores,
   registerBookRestoreListener,
   restoreBookArchive,
   type RestoreArchiveResult,
@@ -665,7 +668,7 @@ export async function readArchivedPath(
   const blob = await runGit(cwd, ["ls-tree", "-r", "--format=%(objectname)", commit, "--", file]);
   if (!blob) return null;
 
-  const { stdout } = await gitOutput("git", ["cat-file", "blob", blob], {
+  const { stdout } = await gitOutput(GIT_EXE, ["cat-file", "blob", blob], {
     cwd, encoding: "utf8", windowsHide: true, maxBuffer: 20 * 1024 * 1024,
   });
   return stdout;
@@ -872,6 +875,11 @@ export async function purgeDirectorySafe(dirPath: string): Promise<void> {
 }
 
 const tails = new Map<string, Promise<void>>();
+
+export async function drainBookOperations(): Promise<void> {
+  while (tails.size) await Promise.all([...tails.values()]);
+}
+
 const activeLock = new AsyncLocalStorage<{ lockKey: string; active: boolean }>();
 
 export function outsideBookLock<T>(work: () => T): T {
@@ -887,6 +895,9 @@ export async function withBookLock<T>(bookId: string, work: () => Promise<T>): P
   const context = { lockKey, active: true };
   const run = previous.then(() => activeLock.run(context, async () => {
     try {
+      if (getCreatedRecord("archive_restore:" + bookId)?.kind === "archive_restore") {
+        throw new AppError("restore_pending", "上一次恢复尚未完成，请重启后再编辑", 409);
+      }
       return await work();
     } finally {
       context.active = false;

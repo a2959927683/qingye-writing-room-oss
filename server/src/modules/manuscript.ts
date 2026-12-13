@@ -283,7 +283,10 @@ export async function flushChapterActivityOnShutdown(): Promise<void> {
   const items = [...activity.values()];
   for (const item of items) clearTimeout(item.timer);
   activity.clear();
-  await Promise.allSettled(items.map((item) => runWithTenant(item.tenantId, () => departChapter(item.bookId, item, item.deviceId))));
+  const results = await Promise.allSettled(items.map((item) =>
+    runWithTenant(item.tenantId, () => departChapter(item.bookId, item, item.deviceId))));
+  const failures = results.filter(result => result.status === "rejected");
+  if (failures.length) throw new AggregateError(failures.map(result => result.reason), "离开章节时存档失败");
 }
 registerShutdownDrainer("manuscript-activity", flushChapterActivityOnShutdown);
 

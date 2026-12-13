@@ -186,13 +186,14 @@ export function useWritingRoomLayout({
   }, [bookId, lineId, onSwitchReload, setLineId]);
 
   const handleStayLine = useCallback(async (targetLineId: string) => {
+    if (!await beforeSwitchLine()) throw new Error("正文尚未保存，请先处理后再合线");
     const sourceLineId = await stayBookLine(bookId, targetLineId);
     setOpenedNotice(null);
     setLineId(sourceLineId);
     setLinesRefreshKey((key) => key + 1);
     onSwitchReload(sourceLineId);
     return sourceLineId;
-  }, [bookId, onSwitchReload, setLineId]);
+  }, [beforeSwitchLine, bookId, onSwitchReload, setLineId]);
 
   const handleSetOfficial = useCallback(async (targetLineId: string) => {
     const res = await setBookOfficialLine(bookId, targetLineId);

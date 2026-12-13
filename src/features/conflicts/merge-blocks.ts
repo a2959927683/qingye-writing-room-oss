@@ -1,4 +1,3 @@
-import { textToParagraphs } from "../../../shared/text.js";
 
 export type MergeBlockKind = "unchanged" | "conflict";
 export type MergeChoiceKind = "local" | "remote" | "custom";
@@ -27,8 +26,10 @@ export function normalizeMergeChoice(entry: MergeChoiceEntry | undefined): Merge
 }
 
 export function buildMergeBlocks(localText: string, remoteText: string): MergeBlock[] {
-  const left = textToParagraphs(localText);
-  const right = textToParagraphs(remoteText);
+  // Keep the separator with each raw line. Indentation, whitespace-only lines,
+  // terminal newlines and the absence of a final separator are all content.
+  const left = localText.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const right = remoteText.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   if (left.length === 0 && right.length === 0) return [];
 
   let prefix = 0;
@@ -60,8 +61,8 @@ export function buildMergeBlocks(localText: string, remoteText: string): MergeBl
     blocks.push({
       id: `block-${seq++}`,
       kind: "conflict",
-      localText: localParagraphs.join("\n\n"),
-      remoteText: remoteParagraphs.join("\n\n"),
+      localText: localParagraphs.join(""),
+      remoteText: remoteParagraphs.join(""),
       localParagraphs,
       remoteParagraphs,
     });
@@ -159,10 +160,18 @@ export function assembleMergedText(
         text = block.localText;
       }
     }
-    const trimmed = text.replace(/\r\n?/g, "\n").trim();
-    if (trimmed.length > 0) {
-      segments.push(trimmed);
-    }
+    segments.push(text);
   }
-  return segments.join("\n\n");
+  return segments.join("");
+}
+
+// Never infer the user's choice by comparing two reconstructed strings.
+export function mergeSelection(
+  local: string, remote: string, blocks: readonly MergeBlock[], choices: MergeChoices,
+  selectedSide: "local" | "remote", manual: string | null,
+): { intent: MergeChoiceKind; text: string } {
+  if (manual !== null) return { intent: "custom", text: manual };
+  const modes = new Set(blocks.filter(b => b.kind === "conflict").map(b => normalizeMergeChoice(choices[b.id]).mode));
+  const intent = modes.size === 0 ? selectedSide : modes.size === 1 ? [...modes][0]! : "custom";
+  return { intent, text: intent === "local" ? local : intent === "remote" ? remote : assembleMergedText(blocks, choices) };
 }

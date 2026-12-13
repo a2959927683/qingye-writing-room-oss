@@ -202,6 +202,7 @@ const chapterExtensions = [
 ];
 
 interface ChapterEditorProps {
+  composingRef?: { current: boolean };
   initialText: string;
   activeSelection?: { from: number; to: number } | null;
   onChange: (text: string) => void;
@@ -210,6 +211,7 @@ interface ChapterEditorProps {
 
 export const ChapterEditor = memo(function ChapterEditor({
   initialText,
+  composingRef,
   activeSelection = null,
   onChange,
   onSelectionChange,
@@ -235,7 +237,8 @@ export const ChapterEditor = memo(function ChapterEditor({
 
   useEffect(() => () => {
     if (compositionFrame.current !== null) cancelAnimationFrame(compositionFrame.current);
-  }, []);
+    if (composingRef) composingRef.current = false;
+  }, [composingRef]);
 
   function emitDocument(doc: JSONContent): void {
     const next = docToText(doc);
@@ -326,6 +329,7 @@ export const ChapterEditor = memo(function ChapterEditor({
           if (compositionFrame.current !== null) cancelAnimationFrame(compositionFrame.current);
           compositionFrame.current = null;
           composing.current = true;
+          if (composingRef) composingRef.current = true;
           return false;
         },
         compositionend(view) {
@@ -333,6 +337,7 @@ export const ChapterEditor = memo(function ChapterEditor({
           compositionFrame.current = requestAnimationFrame(() => {
             compositionFrame.current = null;
             composing.current = false;
+            if (composingRef) composingRef.current = false;
             if (!view.isDestroyed) emitDocument(view.state.doc.toJSON() as JSONContent);
           });
           return false;

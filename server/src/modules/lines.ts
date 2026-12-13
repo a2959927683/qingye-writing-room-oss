@@ -39,7 +39,7 @@ import {
   assertBookId, assertChapterId, assertLineId, assertRequestId, changedBookPaths,
   commitBook, createLineWorktree, dirtyBookContentPaths, dirtyManuscriptPaths, effectiveBookLine,
   findLineOperationCommit, getStoredOfficialLineId, isLineActive, lineDir,
-  listCommitWhitelistFiles, MAIN_LINE, pathsChangedSince, readArchivedPath,
+  isWhitelistBookPath, listCommitWhitelistFiles, MAIN_LINE, pathsChangedSince, readArchivedPath,
   readBookCommitFile, readBookFile, removeLineWorktree, resolveBookCommitRef,
   restoreBookPaths, snapshotBookPaths, withBookLock, type BookFileSnapshot,
 } from "./storage.js";
@@ -405,6 +405,50 @@ async function archiveManualChange(context: ChapterEdit): Promise<{ lineId: stri
   return { lineId, archive: null };
 }
 
+// The caller holds the book lock. Committing the whole tree before deciding this
+// would advance HEAD and erase the baseline used by automatic line creation.
+export async function prepareArchiveTarget(
+  bookId: string, lineId: string,
+  input: { chapterId?: string; version?: string; editSessionId?: string; clientMutationId?: string },
+  deviceId: string | undefined, restoring: boolean,
+): Promise<string> {
+  const { chapterId, version, editSessionId, clientMutationId } = input;
+  const stale = () => new AppError("archive_stale", "正文或剧情线已变化，请核对后再试", 409);
+  if (effectiveBookLine(bookId, deviceId) !== lineId) throw stale();
+  if (chapterId) {
+    const current = await readChapterBody(bookId, chapterId, lineId);
+    if (!version || current.version !== version || resolveChapterSaveTarget(bookId, lineId, chapterId, editSessionId).target !== lineId) {
+      throw stale();
+    }
+    if (clientMutationId) {
+      const receipt = chapterSaveReceipt(clientMutationId);
+      if (!receipt || receipt.bookId !== bookId || receipt.lineId !== lineId || receipt.editSessionId !== editSessionId ||
+          receipt.chapter.chapterId !== chapterId || receipt.chapter.version !== version) throw stale();
+    }
+  }
+
+  // An older client or another device may also have left a substantial change
+  // on this line. Never silently absorb it into a manual archive or a safety save.
+  const dirty = await dirtyManuscriptPaths(bookId, lineId);
+  let fork: { text: string; number: number } | null = null;
+  for (const file of dirty) {
+    const id = chapterOfPath(file);
+    if (!id) continue;
+    const { text } = await readChapterBody(bookId, id, lineId);
+    const decision = await chapterEditDecision({ bookId, lineId, chapterId: id }, text);
+    if (decision.action !== "fork") continue;
+    if (id !== chapterId || restoring) {
+      throw new AppError("archive_fork_required", `第${decision.number}章有涉及后续完稿的大改，请先在该章手动存档并确认剧情线`, 409);
+    }
+    fork = { text, number: decision.number };
+  }
+  if (!fork || !chapterId) return lineId;
+  const active = latestDeviceEdit(bookId, lineId, deviceId, chapterId);
+  const { line } = await openManualLine({ bookId, lineId, chapterId, deviceId, editSessionId: editSessionId ?? active?.editSessionId }, fork.text, fork.number);
+  if (active) cancelChapterActivity(active);
+  return line.id;
+}
+
 export async function finishChapterOnLine(
   bookId: string, lineId: string, chapterId: string, deviceId?: string,
 ): Promise<{ chapter: Chapter; archive: string | null; number: number; lineId: string; openedLine?: StoryLine }> {
@@ -659,8 +703,10 @@ export async function deleteStoryLine(bookId: string, lineId: string, confirmed:
 
 function setStay(operation: LineStayOpRow, status: LineStayOpRow["status"], conflicts?: string[]): void {
   operation.status = status;
+  if (conflicts) operation.conflict_json = JSON.stringify(conflicts);
+  if (status === "done") operation.conflict_json = null;
   getDb().prepare("UPDATE line_stay_ops SET status = ?, conflict_json = ?, updated_at = ? WHERE op_id = ?")
-    .run(status, conflicts ? JSON.stringify(conflicts) : null, now(), operation.op_id);
+    .run(status, operation.conflict_json, now(), operation.op_id);
 }
 
 function mergeFrameworkContent(base: string, current: string, forked: string): string | null {
@@ -694,115 +740,131 @@ function mergeFrameworkContent(base: string, current: string, forked: string): s
   return JSON.stringify(source, null, 2) + "\n";
 }
 
+type StayPlan = {
+  before: BookFileSnapshot[];
+  after: BookFileSnapshot[];
+  forkDigest?: string;
+};
+
+function stayDigest(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+// Include new and uncommitted files as well as those recorded when the line
+// opened. Keep generated memory out unless it was an explicit proposal change.
+async function forkSnapshot(operation: LineStayOpRow) {
+  const { book_id: bookId, new_line_id: target } = operation;
+  const branch = activeRow(bookId, target);
+  const objects = parseStored<StoredForkObject[]>(operation.forked_objects_json);
+  const extras = [
+    ...await dirtyBookContentPaths(bookId, target),
+    ...(branch.source_commit ? await pathsChangedSince(bookId, target, branch.source_commit) : []),
+  ].filter(path => !path.startsWith("memory/") && !path.endsWith("/.gitkeep") && isWhitelistBookPath(path));
+  const paths = [...new Set([...objects.map(o => o.path), ...extras])].sort();
+  const files = await snapshotBookPaths(bookId, target, paths);
+  return { objects, branch, paths, files, forkDigest: stayDigest(files) };
+}
+
+async function previewStay(operation: LineStayOpRow) {
+  const { book_id: bookId, source_line_id: source, new_line_id: target } = operation;
+  activeRow(bookId, source);
+  const { objects, branch, paths, files, forkDigest } = await forkSnapshot(operation);
+  const before = await snapshotBookPaths(bookId, source, paths);
+  const after = files.map(entry => ({ ...entry }));
+  const objectByPath = new Map(objects.map(object => [object.path, object]));
+  const conflicts: number[] = [];
+  for (const [i, path] of paths.entries()) {
+    const object = objectByPath.get(path);
+    const current = before[i]!.content;
+    const next = files[i]!.content;
+    if (object?.kind === "memory") {
+      const accepted = getDb().prepare("SELECT commit_hash FROM proposal_accept_ops WHERE book_id = ? AND target_line_id = ? AND status = 'committed' ORDER BY rowid DESC LIMIT 1")
+        .get(bookId, target);
+      if (typeof accepted?.commit_hash === "string") {
+        after[i]!.content = await readArchivedPath(bookId, target, accepted.commit_hash, path);
+      }
+    }
+    if (current === after[i]!.content) continue;
+    const base = branch.source_commit && (!object || path === "framework.json")
+      ? await readArchivedPath(bookId, source, branch.source_commit, path) : null;
+    if (object ? fileVersion(current) === object.baseVersion : branch.source_commit && current === base) continue;
+    if (path === "framework.json" && base && current && next) {
+      const merged = mergeFrameworkContent(base, current, next);
+      if (merged) {
+        after[i]!.content = merged;
+        continue;
+      }
+    }
+    conflicts.push(i);
+  }
+  const plan: StayPlan = { before, after, forkDigest };
+  const digest = stayDigest({ opId: operation.op_id, conflicts, plan });
+  return { plan, files, conflicts, digest };
+}
+
+function recordStayConflict(op: LineStayOpRow, paths: string[]): never {
+  setStay(op, "conflict", paths);
+  throw new AppError("line_stay_conflict", "相关内容在开线后已有改动，两条剧情线内容都已保留，请重新比较", 409);
+}
+
 async function applyStay(operation: LineStayOpRow): Promise<{ lineId: string }> {
   const { book_id: bookId, source_line_id: source, new_line_id: target } = operation;
-  const objects = parseStored<StoredForkObject[]>(operation.forked_objects_json);
-  const basePaths = objects.map(({ path }) => path);
   const marker = "[stay-op:" + operation.op_id + "]";
-  let effectivePaths = basePaths;
+  let plan = operation.conflict_json ? parseStored<StayPlan>(operation.conflict_json) : null;
   if (operation.status === "checking") {
-    const previousPlan = operation.conflict_json
-      ? parseStored<{ before: BookFileSnapshot[]; after: BookFileSnapshot[] }>(operation.conflict_json)
-      : null;
-    if (previousPlan) effectivePaths = previousPlan.before.map(({ path }) => path);
-    if (!await findLineOperationCommit(bookId, source, marker)) {
+    const committed = await findLineOperationCommit(bookId, source, marker);
+    if (!plan) {
+      const preview = await previewStay(operation);
+      if (preview.conflicts.length) {
+        recordStayConflict(operation, preview.conflicts.map(index => preview.files[index]!.path));
+      }
+      plan = preview.plan;
+      operation.conflict_json = JSON.stringify(plan);
+      getDb().prepare("UPDATE line_stay_ops SET conflict_json = ? WHERE op_id = ?")
+        .run(operation.conflict_json, operation.op_id);
+    } else if (plan.forkDigest && (await forkSnapshot(operation)).forkDigest !== plan.forkDigest) {
+      recordStayConflict(operation, plan.before.map(entry => entry.path));
+    }
+    const paths = plan.before.map(entry => entry.path);
+    if (!committed) {
       activeRow(bookId, source);
-      const branch = activeRow(bookId, target);
-      const changedInFork = previousPlan || !branch.source_commit ? [] : [
-        ...await dirtyManuscriptPaths(bookId, target), ...await pathsChangedSince(bookId, target, branch.source_commit),
-      ];
-      const extraPaths = [...new Set(changedInFork.filter((file) => !basePaths.includes(file) && !file.startsWith("memory/")))];
-      effectivePaths = previousPlan ? effectivePaths : [...basePaths, ...extraPaths];
-      const current = await snapshotBookPaths(bookId, source, effectivePaths);
-      const forked = previousPlan?.after ?? await snapshotBookPaths(bookId, target, effectivePaths);
-      const objectByPath = new Map(objects.map((object) => [object.path, object]));
-      const conflicts: string[] = [];
-      for (const [i, filePath] of effectivePaths.entries()) {
-        const object = objectByPath.get(filePath);
-        const sourceContent = current[i]!.content;
-        const targetContent = forked[i]!.content;
-        const currentVersion = fileVersion(sourceContent);
-        if (previousPlan) {
-          if (currentVersion !== fileVersion(previousPlan.before[i]!.content) && currentVersion !== fileVersion(targetContent)) {
-            conflicts.push(object?.id ?? filePath);
-          }
-          continue;
-        }
-        if (object) {
-
-          if (currentVersion === object.baseVersion) continue;
-          if (object.kind === "framework" && branch.source_commit && sourceContent && targetContent) {
-            const base = await readArchivedPath(bookId, source, branch.source_commit, object.path);
-            const merged = base && mergeFrameworkContent(base, sourceContent, targetContent);
-            if (merged) {
-              forked[i]!.content = merged;
-              continue;
-            }
-          }
-          conflicts.push(object.id);
-        } else if (branch.source_commit) {
-          const base = await readArchivedPath(bookId, source, branch.source_commit, filePath);
-          if (currentVersion === fileVersion(base)) continue;
-          if (filePath === "framework.json" && sourceContent && targetContent && base) {
-            const merged = mergeFrameworkContent(base, sourceContent, targetContent);
-            if (merged) {
-              forked[i]!.content = merged;
-              continue;
-            }
-          }
-          conflicts.push(filePath);
-        } else {
-          conflicts.push(filePath);
-        }
-      }
-      if (conflicts.length) {
-        setStay(operation, "conflict", conflicts);
-        throw new AppError("line_stay_conflict", "原线上的相关内容在开线后已有改动，两条剧情线内容都已保留", 409);
-      }
-      if (!previousPlan) {
-
-        for (const [index, filePath] of effectivePaths.entries()) {
-          if (objectByPath.get(filePath)?.kind !== "memory") continue;
-          const commits = getDb().prepare("SELECT commit_hash FROM proposal_accept_ops WHERE book_id = ? AND target_line_id = ? AND status = 'committed'")
-            .get(bookId, target);
-          if (typeof commits?.commit_hash === "string") {
-            forked[index]!.content = await readArchivedPath(bookId, target, commits.commit_hash, filePath);
-          }
-        }
-        operation.conflict_json = JSON.stringify({ before: current, after: forked });
-        getDb().prepare("UPDATE line_stay_ops SET conflict_json = ? WHERE op_id = ?")
-          .run(operation.conflict_json, operation.op_id);
-      }
-      const changedContent = forked.filter((entry, i) => entry.content !== current[i]!.content);
+      const current = await snapshotBookPaths(bookId, source, paths);
+      const { before, after } = plan;
+      const stale = current.filter((e, i) => e.content !== before[i]!.content && e.content !== after[i]!.content);
+      if (stale.length) recordStayConflict(operation, stale.map(entry => entry.path));
+      const edits = after.filter((entry, i) => entry.content !== before[i]!.content);
       try {
-        await restoreBookPaths(bookId, source, changedContent);
-        const changedPaths = await changedBookPaths(bookId, source, effectivePaths);
+        await restoreBookPaths(bookId, source, after.filter((entry, i) => entry.content !== current[i]!.content));
+        const changedPaths = await changedBookPaths(bookId, source, edits.map(entry => entry.path));
         if (changedPaths.length) await commitBook(bookId, changedPaths, "留在原线 " + marker, source);
       } catch (error) {
         if (!await findLineOperationCommit(bookId, source, marker)) {
-          await restoreBookPaths(bookId, source, previousPlan?.before ?? current);
+          await restoreBookPaths(bookId, source, before);
         }
         throw error;
       }
     }
-    setStay(operation, "files_written");
-    emitFiles(bookId, source, effectivePaths);
-    for (const path of effectivePaths) {
+    emitFiles(bookId, source, paths);
+    for (const path of paths) {
       const chapterId = chapterOfPath(path);
       if (chapterId) await refreshChapterWordCount(bookId, chapterId, source);
     }
+    setStay(operation, "files_written");
   }
   if (operation.status === "files_written") {
-    const planPaths = operation.conflict_json
-      ? parseStored<{ before: BookFileSnapshot[] }>(operation.conflict_json).before.map(({ path }) => path)
-      : basePaths;
-    for (const path of planPaths) {
+    const changed = plan
+      ? plan.after.filter((entry, i) => entry.content !== plan!.before[i]!.content)
+      : parseStored<StoredForkObject[]>(operation.forked_objects_json);
+    for (const { path } of changed) {
       const chapterId = chapterOfPath(path);
       if (chapterId) await transferChapterMemory(bookId, source, target, chapterId, operation.op_id);
     }
     setStay(operation, "memory_done");
   }
   if (operation.status === "memory_done") {
+    if (plan?.forkDigest && isLineActive(bookId, target) && (await forkSnapshot(operation)).forkDigest !== plan.forkDigest) {
+      recordStayConflict(operation, plan.before.map(entry => entry.path));
+    }
     await beginDelete(bookId, target, source);
     setStay(operation, "done");
   }
@@ -859,96 +921,70 @@ export interface StayConflictFileDetail {
   sourceText: string;
   forkText: string;
   isJson: boolean;
+  sourceDeleted: boolean;
+  forkDeleted: boolean;
 }
 
-export async function getStayConflictDetail(
-  bookId: string,
-  newLineId: string,
-): Promise<{ opId: string; sourceLineId: string; newLineId: string; files: StayConflictFileDetail[] }> {
-  assertBookId(bookId);
-  const lineId = assertLineId(newLineId);
+function latestStayConflict(bookId: string, lineId: string): LineStayOpRow {
   const op = getDb().prepare(`
-    SELECT * FROM line_stay_ops WHERE book_id = ? AND new_line_id = ? AND status = 'conflict'
-    ORDER BY rowid DESC LIMIT 1
-  `).get(bookId, lineId) as LineStayOpRow | undefined;
-  if (!op) {
+    SELECT * FROM line_stay_ops WHERE book_id = ? AND new_line_id = ? ORDER BY rowid DESC LIMIT 1
+  `).get(assertBookId(bookId), assertLineId(lineId)) as LineStayOpRow | undefined;
+  if (!op || op.status !== "conflict") {
     throw new AppError("line_stay_conflict_not_found", "当前没有待解决的合线冲突", 404);
   }
-  const conflictIds = op.conflict_json ? parseStored<string[]>(op.conflict_json) : [];
-  const objects = parseStored<StoredForkObject[]>(op.forked_objects_json);
-  const pathSet = new Set<string>();
-  for (const idOrPath of conflictIds) {
-    const matched = objects.find((o) => o.id === idOrPath || o.path === idOrPath);
-    if (matched) pathSet.add(matched.path);
-    else if (idOrPath.startsWith("ch_")) pathSet.add(bodyPath(idOrPath));
-    else pathSet.add(idOrPath);
-  }
-  if (pathSet.size === 0) {
-    for (const obj of objects) pathSet.add(obj.path);
-  }
-  const paths = [...pathSet];
-  const [sourceSnaps, forkSnaps] = await Promise.all([
-    snapshotBookPaths(bookId, op.source_line_id, paths),
-    snapshotBookPaths(bookId, lineId, paths),
-  ]);
-  const files: StayConflictFileDetail[] = paths.map((p, idx) => {
-    const label = p === "framework.json" ? "框架与章纲"
-      : p === "book-settings.json" ? "本书设置"
-        : p.startsWith("manuscript/") ? `正文 ${p}`
-          : p.startsWith("lore/") ? `资料卡 ${p}` : p;
-    return {
-      path: p,
-      label,
-      sourceText: sourceSnaps[idx]?.content ?? "",
-      forkText: forkSnaps[idx]?.content ?? "",
-      isJson: p.endsWith(".json"),
-    };
+  return op;
+}
+
+export async function getStayConflictDetail(bookId: string, newLineId: string) {
+  return withBookLock(bookId, async () => {
+    const op = latestStayConflict(bookId, newLineId);
+    const { plan, files, conflicts, digest } = await previewStay(op);
+    const detail: StayConflictFileDetail[] = conflicts.map(index => {
+      const { path, content } = files[index]!;
+      const original = plan.before[index]!.content;
+      const label = path === "framework.json" ? "框架与章纲"
+        : path === "book-settings.json" ? "本书设置"
+          : path.startsWith("manuscript/") ? `正文 ${path}` : path;
+      return {
+        path, label, sourceText: original ?? "", forkText: content ?? "",
+        sourceDeleted: original === null, forkDeleted: content === null, isJson: /\.jsonl?$/.test(path),
+      };
+    });
+    return { opId: op.op_id, previewDigest: digest, sourceLineId: op.source_line_id, newLineId, files: detail };
   });
-  return {
-    opId: op.op_id,
-    sourceLineId: op.source_line_id,
-    newLineId: lineId,
-    files,
-  };
 }
 
 export async function resolveStayConflicts(
   bookId: string,
   newLineId: string,
   resolutions: Record<string, { choice: "keep_source" | "use_fork" | "merged"; content?: string }>,
-  _deviceId?: string,
+  opId: string, previewDigest: string,
 ) {
-  assertBookId(bookId);
-  const lineId = assertLineId(newLineId);
   return withBookLock(bookId, async () => {
-    const op = getDb().prepare(`
-      SELECT * FROM line_stay_ops WHERE book_id = ? AND new_line_id = ? AND status = 'conflict'
-      ORDER BY rowid DESC LIMIT 1
-    `).get(bookId, lineId) as LineStayOpRow | undefined;
-    if (!op) {
-      throw new AppError("line_stay_conflict_not_found", "当前没有待解决的合线冲突", 404);
+    const op = latestStayConflict(bookId, newLineId);
+    const { plan, files, conflicts, digest } = await previewStay(op);
+    if (opId !== op.op_id || digest !== previewDigest) {
+      throw new AppError("line_stay_stale", "预览后有内容变化，请关闭并重新比较，两条线均未覆盖", 409);
     }
-    const detail = await getStayConflictDetail(bookId, lineId);
-    const allObjects = parseStored<StoredForkObject[]>(op.forked_objects_json);
-    const targetPaths = [...new Set([...allObjects.map((o) => o.path), ...detail.files.map((f) => f.path)])];
-    const [sourceCurrent, forkCurrent] = await Promise.all([
-      snapshotBookPaths(bookId, op.source_line_id, targetPaths),
-      snapshotBookPaths(bookId, lineId, targetPaths),
-    ]);
-
-    const after: BookFileSnapshot[] = targetPaths.map((p, idx) => {
-      const res = resolutions[p];
-      if (!res) return { path: p, content: forkCurrent[idx]?.content ?? null };
-      if (res.choice === "keep_source") return { path: p, content: sourceCurrent[idx]?.content ?? null };
-      if (res.choice === "merged") return { path: p, content: typeof res.content === "string" ? res.content : (forkCurrent[idx]?.content ?? "") };
-      return { path: p, content: forkCurrent[idx]?.content ?? null };
-    });
-
-    const plan = JSON.stringify({ before: sourceCurrent, after });
+    if (!conflicts.length || Object.keys(resolutions).length !== conflicts.length) {
+      throw new AppError("line_stay_incomplete", "请逐一确认所有冲突文件", 400);
+    }
+    for (const index of conflicts) {
+      const { path, content } = files[index]!;
+      const resolution = resolutions[path];
+      const entry = plan.after[index]!;
+      if (resolution?.choice === "keep_source") entry.content = plan.before[index]!.content;
+      else if (resolution?.choice === "use_fork") entry.content = content;
+      else if (resolution?.choice === "merged" && typeof resolution.content === "string" && chapterOfPath(path)) {
+        entry.content = resolution.content;
+      } else {
+        throw new AppError("line_stay_incomplete", "请逐一确认所有冲突文件；结构化文件仅可整份选择", 400);
+      }
+    }
+    const saved = JSON.stringify(plan);
     getDb().prepare("UPDATE line_stay_ops SET status = 'checking', conflict_json = ?, updated_at = ? WHERE op_id = ?")
-      .run(plan, now(), op.op_id);
-    const refreshedOp: LineStayOpRow = { ...op, status: "checking", conflict_json: plan };
-    return applyStay(refreshedOp);
+      .run(saved, now(), op.op_id);
+    return applyStay({ ...op, status: "checking", conflict_json: saved });
   });
 }
 
