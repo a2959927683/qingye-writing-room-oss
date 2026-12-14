@@ -10,7 +10,7 @@ import { GENRE_TEMPLATE_PATH } from "./genres.js";
 import { readChapterBody } from "./manuscript.js";
 import { MEMORY_FILE } from "./memory.js";
 import { BOOK_SETTINGS_PATH } from "./books.js";
-import { MAIN_LINE, lineDir, withLineLock } from "./storage.js";
+import { MAIN_LINE, isLineActive, lineDir, withLineLock } from "./storage.js";
 
 export type BookExportFormat = "epub" | "docx" | "txt" | "backup";
 
@@ -423,6 +423,9 @@ export async function exportBook(
   lineId: string = MAIN_LINE,
 ): Promise<BookExportResult> {
   const snapshot = await withLineLock(bookId, lineId, async () => {
+    if (!isLineActive(bookId, lineId)) {
+      throw new AppError("line_not_found", "导出剧情线已不可用，请重新选择", 404);
+    }
     const book = await getBookFile(bookId, lineId);
     const stem = safeDownloadStem(book.title);
     if (format === "backup") {

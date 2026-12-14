@@ -1,7 +1,9 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpenIcon, CheckIcon, WarningIcon } from "../../components/icons";
 import { useToast } from "../../context/Toast";
 import { apiSessionRevision, getDeviceId, notifyUnauthorized } from "../../lib/api";
+import { useBookEvents } from "../../lib/events";
+import { listBookLines, type LineListEntry } from "../lines/lines-api";
 import "./export-book.css";
 
 type ExportFormat = "epub" | "docx" | "txt" | "backup";
@@ -32,30 +34,93 @@ function filenameFromDisposition(disposition: string | null, fallback: string): 
   return plainMatch?.[1]?.trim() || fallback;
 }
 
-export function ExportBookPanel({
-  bookId,
-  bookTitle,
-  doneChapterCount,
-  variant = "full",
-}: {
+type ExportLine = Pick<LineListEntry, "id" | "name" | "doneChapterCount" | "isOfficial">;
+
+interface ExportProps {
   bookId: string;
   bookTitle: string;
-  doneChapterCount: number;
+  deviceLineId: string;
   variant?: "full" | "compact";
+}
+
+export function exportPlan(
+  bookId: string,
+  lines: readonly ExportLine[],
+  deviceLineId: string,
+  selectedLineId: string | null,
+) {
+  // Only the initial default follows the official line. Never substitute another
+  // manuscript when an explicitly selected line disappears.
+  const id = selectedLineId ?? lines.find(line => line.isOfficial)?.id ?? deviceLineId;
+  const target = lines.find(line => line.id === id);
+  const actions = FORMAT_OPTIONS.map(item => ({
+    ...item,
+    url: target && (!item.requiresDone || target.doneChapterCount > 0)
+      ? `/api/books/${bookId}/export?${new URLSearchParams({ format: item.format, line: target.id })}`
+      : null,
+  }));
+  return { target, actions };
+}
+
+export function BookExport(props: ExportProps): ReactNode {
+  const { bookId, deviceLineId } = props;
+  const [lines, setLines] = useState<ExportLine[] | null>(null);
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(current => current + 1);
+
+  useBookEvents({
+    bookId, lineId: deviceLineId,
+    onEvent: ({ kind }) => {
+      if (kind === "line" || kind === "framework" || kind === "trash") refresh();
+    },
+    onResync: refresh,
+  });
+
+  useEffect(() => {
+    let current = true;
+    void listBookLines(bookId).then(
+      next => { if (current) setLines(next); },
+      () => { if (current) setLines([]); },
+    );
+    return () => { current = false; };
+  }, [bookId, deviceLineId, revision]);
+
+  if (!lines) return <span className="export-book-note" role="status">正在读取导出剧情线…</span>;
+  if (!lines.length) {
+    return <button type="button" className="btn btn-sm btn-outline" onClick={refresh}>无法读取导出剧情线，重试</button>;
+  }
+  return (
+    <ExportBookPanel {...props} lines={lines} selectedLineId={selectedLineId} onSelectLine={setSelectedLineId} />
+  );
+}
+
+export function ExportBookPanel({
+  bookId, bookTitle, deviceLineId, lines, selectedLineId, onSelectLine, variant = "full",
+}: ExportProps & {
+  lines: readonly ExportLine[];
+  selectedLineId: string | null;
+  onSelectLine: (lineId: string) => void;
 }): ReactNode {
-  const [downloading, setDownloading] = useState<ExportFormat | null>(null);
+  const [downloading, setDownloading] = useState<{
+    format: ExportFormat;
+    lineId: string;
+    lines: readonly ExportLine[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const { showToast } = useToast();
+  const choices = downloading?.lines ?? lines;
+  const { target, actions } = exportPlan(bookId, choices, deviceLineId, downloading?.lineId ?? selectedLineId);
 
-  async function triggerExport(format: ExportFormat): Promise<void> {
-    if (busyRef.current) return;
+  async function triggerExport({ format, url: requestUrl }: typeof actions[number]): Promise<void> {
+    if (busyRef.current || !target || !requestUrl) return;
     busyRef.current = true;
     const session = apiSessionRevision();
-    setDownloading(format);
+    setDownloading({ format, lineId: target.id, lines });
     setError(null);
     try {
-      const response = await fetch(`/api/books/${bookId}/export?format=${format}`, {
+      const response = await fetch(requestUrl, {
         headers: { "X-Device-Id": getDeviceId() },
         cache: "no-store",
       });
@@ -97,7 +162,7 @@ export function ExportBookPanel({
       } finally {
         URL.revokeObjectURL(url);
       }
-      showToast(`已生成下载：${filename}`, "success");
+      showToast(`已生成下载：${filename}（剧情线：${target.name}）`, "success");
     } catch (caught) {
       if (session !== apiSessionRevision()) return;
       const msg = caught instanceof TypeError ? "下载中断，请检查网络后重试"
@@ -110,72 +175,69 @@ export function ExportBookPanel({
     }
   }
 
-  if (variant === "compact") {
-    return (
-      <section className="export-book-inline" aria-label="导出成书与整书备份">
-        <span className="export-book-label">导出</span>
-        <div className="export-book-formats">
-          {FORMAT_OPTIONS.map((item) => {
-            const disabled = downloading !== null || (item.requiresDone && doneChapterCount === 0);
-            const title = item.requiresDone && doneChapterCount === 0
-              ? "写完至少一章后再导出"
-              : item.label;
-            return (
-              <button
-                key={item.format}
-                type="button"
-                className="btn btn-sm btn-quiet export-dropdown-item"
-                disabled={disabled}
-                aria-label={item.label}
-                title={title}
-                onClick={() => void triggerExport(item.format)}
-              >
-                {downloading === item.format ? (
-                  <span className="spinner" />
-                ) : null}
-                <span>{downloading === item.format ? "生成中…" : item.shortLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-    );
-  }
-
+  const compact = variant === "compact";
   return (
-    <section className="export-book-panel" aria-label="导出成书与整书备份">
-      <div className="export-book-head">
-        <h2 className="export-book-title">
-          <BookOpenIcon size="md" className="icon-baseline" /> 导出成书与整书备份
-        </h2>
-        <p className="export-book-note">
-          只导出当前剧情线已采纳并写完的正式正文，不包含未采纳草稿。整书备份仅含书内容文件，不含内部仓库、数据库或密钥。
-        </p>
-        {doneChapterCount === 0 ? (
-          <p className="export-book-note">还没有写完并采纳的章节，可先导出整书备份，写完一章后再导出成书。</p>
-        ) : null}
+    <section className={compact ? "export-book-inline" : "export-book-panel"} aria-label="导出成书与整书备份">
+      {!compact && (
+        <div className="export-book-head">
+          <h2 className="export-book-title">
+            <BookOpenIcon size="md" className="icon-baseline" /> 导出成书与整书备份
+          </h2>
+          <p className="export-book-note">
+            成书只收录所选剧情线已写完的正文。整书备份也包含已保存的未完稿正文，不含其他剧情线、存档历史、数据库或密钥。
+          </p>
+        </div>
+      )}
+      <div className="export-book-target">
+        <label className="export-book-label">
+          导出剧情线
+          <select
+            className="select"
+            aria-label="导出剧情线"
+            title={target?.name}
+            value={target?.id ?? ""}
+            disabled={downloading !== null}
+            onChange={event => {
+              if (busyRef.current) return;
+              setError(null);
+              onSelectLine(event.target.value);
+            }}
+          >
+            {!target && <option value="" disabled>剧情线已不可用，请重选</option>}
+            {choices.map(line => (
+              <option key={line.id} value={line.id}>
+                {line.name}{line.isOfficial ? "（正式版）" : line.id === deviceLineId ? "（当前）" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        {target && <span className="export-book-note" role="status">已写完 {target.doneChapterCount} 章</span>}
       </div>
-
-      {error ? (
-        <div className="alert alert-error" role="alert">
+      {!compact && target?.doneChapterCount === 0 && (
+        <p className="export-book-note">这条线还没有写完的章节，可以先做整书备份。</p>
+      )}
+      {error && (
+        <div className={compact ? "export-inline-error" : "alert alert-error"} role="alert">
           <WarningIcon size="md" className="alert-icon" />
           <span>{error}</span>
         </div>
-      ) : null}
-
-      <div className="export-book-actions">
-        {FORMAT_OPTIONS.map((item) => {
-          const disabled = downloading !== null || (item.requiresDone && doneChapterCount === 0);
+      )}
+      <div className={compact ? "export-book-formats" : "export-book-actions"}>
+        {actions.map(item => {
+          const busy = downloading?.format === item.format;
           return (
             <button
               key={item.format}
               type="button"
-              className={`btn btn-sm ${item.format === "backup" ? "btn-outline" : "btn-primary"}`}
-              disabled={disabled}
-              onClick={() => void triggerExport(item.format)}
+              className={compact ? "btn btn-sm btn-quiet export-dropdown-item" :
+                `btn btn-sm ${item.format === "backup" ? "btn-outline" : "btn-primary"}`}
+              disabled={downloading !== null || !item.url}
+              aria-label={item.label}
+              title={!target ? "请重新选择导出剧情线" : !item.url ? "写完至少一章后再导出" : item.label}
+              onClick={() => void triggerExport(item)}
             >
-              {downloading === item.format ? <span className="spinner" /> : <CheckIcon size="sm" />}
-              {downloading === item.format ? "正在生成…" : item.label}
+              {busy ? <span className="spinner" /> : !compact && <CheckIcon size="sm" />}
+              <span>{busy ? "生成中…" : compact ? item.shortLabel : item.label}</span>
             </button>
           );
         })}

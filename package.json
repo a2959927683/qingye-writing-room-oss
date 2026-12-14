@@ -10,7 +10,7 @@
     "build": "vite build",
     "start": "node --import tsx start.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit",
-    "test": "node --import tsx scripts/test-archives.mjs && node --import tsx scripts/test-merge.mjs && node --import tsx scripts/test-writing-live.mjs && node --import tsx scripts/test-writing-recovery.mjs && node --import tsx scripts/test-shutdown.mjs",
+    "test": "node --import tsx scripts/test-archives.mjs && node --import tsx scripts/test-merge.mjs && node --import tsx scripts/test-export.mjs && node --import tsx scripts/test-writing-live.mjs && node --import tsx scripts/test-writing-recovery.mjs && node --import tsx scripts/test-shutdown.mjs",
     "test:live": "node --import tsx scripts/test-writing-live.mjs --live"
   },
   "dependencies": {
