@@ -1,7 +1,7 @@
 :root[data-theme="ink"] {
   color-scheme: light;
-  --bg-image: linear-gradient(156deg, #ebe9df 0%, #cedbd6 55%, #98aba8 100%);
-  --bg-image-phone: linear-gradient(156deg, #ebe9df 0%, #cedbd6 55%, #98aba8 100%);
+  --bg-image: url("/assets/bg-ink-desktop.webp");
+  --bg-image-phone: url("/assets/bg-ink-phone.webp");
   --bg-fallback: #ffffff;
   --bg-veil: rgba(255, 255, 255, 0.14);
 

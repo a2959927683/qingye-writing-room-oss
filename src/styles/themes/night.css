@@ -1,7 +1,7 @@
 :root[data-theme="night"] {
   color-scheme: dark;
-  --bg-image: linear-gradient(140deg, #202b3b 0%, #171f2c 51%, #111927 100%);
-  --bg-image-phone: linear-gradient(140deg, #202b3b 0%, #171f2c 51%, #111927 100%);
+  --bg-image: url("/assets/bg-night-desktop.webp");
+  --bg-image-phone: url("/assets/bg-night-phone.webp");
   --bg-fallback: #1b1c1f;
   --bg-veil: rgba(24, 25, 29, 0.36);
 
