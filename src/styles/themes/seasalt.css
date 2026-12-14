@@ -1,6 +1,6 @@
 :root[data-theme="seasalt"] {
-  --bg-image: linear-gradient(150deg, #ecf5f4 0%, #d2eded 48%, #93c4ca 100%);
-  --bg-image-phone: linear-gradient(150deg, #ecf5f4 0%, #d2eded 48%, #93c4ca 100%);
+  --bg-image: url("/assets/bg-seasalt-desktop.webp");
+  --bg-image-phone: url("/assets/bg-seasalt-phone.webp");
   --bg-fallback: #eef5f8;
   --bg-veil: rgba(238, 245, 248, 0.22);
 

@@ -1,6 +1,6 @@
 :root {
-  --bg-image: linear-gradient(145deg, #dbece3 0%, #edf2d8 48%, #aacbb2 100%);
-  --bg-image-phone: linear-gradient(145deg, #dbece3 0%, #edf2d8 48%, #aacbb2 100%);
+  --bg-image: url("/assets/bg-meadow-desktop.webp");
+  --bg-image-phone: url("/assets/bg-meadow-phone.webp");
   --bg-fallback: #dfe8d8;
   --bg-veil: rgba(255, 253, 247, 0.22);
 

@@ -1,7 +1,7 @@
 :root[data-theme="space"] {
   color-scheme: dark;
-  --bg-image: linear-gradient(155deg, #1a203a 0%, #302c51 50%, #171d38 100%);
-  --bg-image-phone: linear-gradient(155deg, #1a203a 0%, #302c51 50%, #171d38 100%);
+  --bg-image: url("/assets/bg-space-desktop.webp");
+  --bg-image-phone: url("/assets/bg-space-phone.webp");
   --bg-fallback: #0b0920;
   --bg-veil: rgba(10, 8, 26, 0.52);
 
