@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { readHeadFast, stagePathsFromStdin } from "./git-batch.js";
 import { GIT_EXE } from "./config.js";
+import { assertLineGitReady, lineWorktreeError } from "./worktree-guard.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -21,6 +22,7 @@ function cleanGitEnv(): NodeJS.ProcessEnv {
 }
 
 export async function runGitRaw(cwd: string, args: string[]): Promise<string> {
+  assertLineGitReady(cwd);
   try {
     const { stdout } = await execFileAsync(GIT_EXE, args, {
       cwd,
@@ -107,6 +109,7 @@ export async function commitStagedOrNoop(
   allowEmpty: boolean,
   paths?: readonly string[],
 ): Promise<{ hash: string | null; hadChanges: boolean }> {
+  assertLineGitReady(cwd);
   const checkMaintenance = lastMaintenanceCheck?.cwd !== cwd || Date.now() - lastMaintenanceCheck.at >= 60_000;
   const args = checkMaintenance ? [] : ["-c", "maintenance.auto=false"];
   args.push("commit", "--quiet");
@@ -196,7 +199,7 @@ export async function listCommits(cwd: string, limit = 80, ref?: string): Promis
         return { hash, at, message };
       });
   } catch {
-
+    if (path.basename(path.dirname(cwd)) === ".lines") throw lineWorktreeError(cwd);
     return [];
   }
 }

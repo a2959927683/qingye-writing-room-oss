@@ -28,6 +28,7 @@ import { AppError, serializeApiError } from "../errors.js";
 import { readJsonBody, readOptionalJsonBody } from "../http-policy.js";
 import { getCreatedRecord, getProposalRow, getTaskRow, insertCreatedRecord } from "../db.js";
 import { currentHead, readFileIfExists } from "../git.js";
+import { assertLineGitReady, lineWorktreeError } from "../worktree-guard.js";
 import { currentTenantId, runWithTenant, tenantScopeKey } from "../tenant.js";
 import { runWithRequestCache } from "../request-cache.js";
 import { listModels, publicSettings, saveSettings, testConnection } from "./ai.js";
@@ -1551,6 +1552,7 @@ export function createApi(): Hono {
   app.get("/api/books/:id/archives", async (c) => {
     const bookId = assertBookId(c.req.param("id"));
     const lineId = await requestLineId(c, bookId);
+    assertLineGitReady(lineDir(bookId, lineId));
     await getBookFile(bookId, lineId);
     return c.json({ archives: await archivesOf(bookId, lineId) });
   });
@@ -1559,6 +1561,7 @@ export function createApi(): Hono {
     const current = await requestLineId(c, bookId);
     const lineId = optionalId(body.targetLineId, assertLineId) ?? current;
     if (lineId !== current) throw new AppError("archive_stale", "剧情线已切换，请核对后重试", 409);
+    assertLineGitReady(lineDir(bookId, lineId));
     return prepareArchiveTarget(bookId, lineId, {
       chapterId: optionalId(body.chapterId, assertChapterId),
       version: stringField(body, "version"),
@@ -3396,8 +3399,10 @@ function formatArchiveMessage(raw: string): string {
 
 async function archivesOf(bookId: string, lineId: string): Promise<ArchiveEntry[]> {
   const cwd = lineDir(bookId, lineId);
+  assertLineGitReady(cwd);
   const quick = await quickGitHead(cwd);
   const head = quick === undefined ? await currentHead(cwd) : quick;
+  if (!head && lineId !== "main") throw lineWorktreeError(cwd);
   if (!head) return [];
   const cacheKey = tenantScopeKey(`${bookId}::${lineId}`);
   const cached = archiveCache.get(cacheKey);
