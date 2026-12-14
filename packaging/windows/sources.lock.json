@@ -1,5 +1,5 @@
 {
-  "base": "931af0cb791bcfdd790346f13d520c1d170fadc6",
+  "base": "v0.1.2",
   "node": {
     "f": "node-v24.24.0-win-x64.zip",
     "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",

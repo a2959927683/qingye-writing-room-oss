@@ -19,7 +19,7 @@
 
 ### Windows x64 安装版
 
-[**下载 Windows 安装程序（EXE）**](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.1/Qingye-Setup-0.1.1.1-x64.exe)。下载后双击安装；安装和升级时需要联网从 GitHub 获取 Git，无需自行安装 Git、Node.js 或 npm。装好后，手动写作、存档和导出都可离线使用。
+[**下载 Windows 安装程序（EXE）**](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2/Qingye-Setup-0.1.2-x64.exe)。下载后双击安装；安装和升级时需要联网从 GitHub 获取 Git，无需自行安装 Git、Node.js 或 npm。装好后，手动写作、存档和导出都可离线使用。
 
 初次启动会在本机浏览器打开青野，按提示注册本机管理员。安装器尚未签名，Windows 可能提示未知发布者；发布页提供 SHA-256 校验文件。升级前请退出青野并备份整个数据目录。详见 [Windows 安装与升级说明](packaging/windows/README.md)。
 

@@ -22,6 +22,6 @@
 - **存档**是某一时刻的版本。**剧情线**是可以继续写的另一版故事。从存档分线能保留原来的版本；恢复存档是回退操作。
 - **草稿**默认不是正文。**成书导出**只收录写完的正式正文；**完整备份**还要复制数据目录，才能把多条线、历史和设置一起带走。
 
-这里以青野 0.1.1 的功能和界面为准。Windows 安装器的文件版本是 0.1.1.1。需要查看新版本，请打开[发布页](https://github.com/a2959927683/qingye-writing-room-oss/releases)。
+这里以青野 0.1.2 的功能和界面为准。需要查看新版本，请打开[发布页](https://github.com/a2959927683/qingye-writing-room-oss/releases)。
 
 [返回项目首页](../README.md) · [反馈问题](https://github.com/a2959927683/qingye-writing-room-oss/issues)

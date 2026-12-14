@@ -1,7 +1,7 @@
 #requires -Version 7.2
 # Integration test: actual Setup + .lnk + tray executable. No write to the real profile or uninstall key.
 [CmdletBinding()] param(
-  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version='0.1.1.1',
+  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version='0.1.2.1',
   [switch]$Browser,[switch]$Recovery,[switch]$FreshOnly,[switch]$BundleGit
 )
 if ($Recovery -and $FreshOnly) { throw 'Use two separate runs: -FreshOnly and -Recovery' }
@@ -10,6 +10,7 @@ $ProgressPreference = 'SilentlyContinue'
 $src = (Resolve-Path "$PSScriptRoot\..\..").Path
 $root = Split-Path $src -Parent
 $delivery = Join-Path $root delivery
+$productVersion = (Get-Content -Raw -LiteralPath "$src\package.json" | ConvertFrom-Json).version
 $suffix = if ($BundleGit) { '-local' } else { '' }
 $setup = Join-Path $delivery "Qingye-Setup-$Version-x64$suffix.exe"
 $gitPin = (Get-Content -Raw -LiteralPath "$PSScriptRoot\sources.lock.json" | ConvertFrom-Json).git
@@ -134,6 +135,11 @@ function Installed {
   Check (-not $link.Arguments) 'Shortcut is not the production entry'
   $v = (Get-Item -LiteralPath $entry).VersionInfo.FileVersion
   Check ($v -eq [IO.File]::ReadAllText("$prog\app\.qingye-payload")) 'Mismatch in package version'
+  if ($v -eq $Version) {
+    Check ((Get-Item -LiteralPath $entry).VersionInfo.ProductVersion -ceq $productVersion) 'Launcher product version mismatch'
+    Check ([IO.File]::ReadAllLines("$fixture\registration.ini") -ccontains "version=$productVersion") 'Displayed version mismatch'
+    Log "PASS product $productVersion, Windows build $v"
+  }
   Log "PASS installed version $v, unmodified Start menu command -> $($link.TargetPath)"
   return $v
 }
@@ -217,6 +223,8 @@ try {
     Check ($sum -eq (([IO.File]::ReadAllText("$exe.sha256") -split '\s+')[0])) 'Installer hash mismatch'
     Log "PASS SHA256 $(Split-Path $exe -Leaf) $sum"
   }
+  $meta = (Get-Item -LiteralPath $setup).VersionInfo
+  Check ($meta.ProductVersion -ceq $productVersion -and $meta.FileVersion -ceq $Version) 'Installer product/build mismatch'
   $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,47831)
   try { $listener.Start() } catch { throw 'Default port already occupied. No connection made to its owner.' }
   if ($FreshOnly -and -not $BundleGit) {
@@ -284,11 +292,12 @@ try {
     if (!(Test-Path $simulation)) {
       [IO.File]::WriteAllText($simulation, "[installed]" + [Environment]::NewLine + "version=$v1" + [Environment]::NewLine, [Text.Encoding]::ASCII)
     }
+    $previousRegistration = [IO.File]::ReadAllText($simulation)
     function CheckOld {
       Check ((Installed) -eq $v1 -and (Get-FileHash $entry).Hash -eq $hash1) 'Old application was not restored'
       Check ((Get-FileHash -LiteralPath "$prog\Uninstall.exe").Hash -eq $uninstallHash) 'Uninstaller was not restored'
       Check ((Get-FileHash -LiteralPath $lnk).Hash -eq $menuHash) 'Original shortcut was not preserved'
-      Check ([IO.File]::ReadAllText($simulation).Contains("version=$v1")) 'Simulated registration not restored'
+      Check ([IO.File]::ReadAllText($simulation) -ceq $previousRegistration) 'Simulated registration not restored'
       Check (!(Test-Path "$prog\.qy-update\pending") -and $before -eq (Snapshot)) 'Rollback changed data or left a pending marker'
       OpenRoom
       ReadBack

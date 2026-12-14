@@ -1,7 +1,7 @@
 # Run with a fresh 64-bit Windows PowerShell 5.1 or PowerShell 7 process.
 [CmdletBinding()]
 param(
-  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version = '0.1.1.1',
+  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version = '0.1.2.1',
   [switch]$BuildPair,
   [string]$LegacyBaseline,
   [switch]$BundleGit,
@@ -12,6 +12,8 @@ $ProgressPreference = 'SilentlyContinue'
 if (-not [Environment]::Is64BitProcess -or [Environment]::OSVersion.Platform -ne 'Win32NT') { throw 'Windows x64 required.' }
 $src = (Resolve-Path "$PSScriptRoot\..\..").Path
 $root = Split-Path $src -Parent
+$productVersion = (Get-Content -Raw -Encoding UTF8 -LiteralPath "$src\package.json" | ConvertFrom-Json).version
+if ($productVersion -cnotmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw 'Expected a three-part product version.' }
 $downloads = Join-Path $root downloads
 $work = Join-Path $root work
 $out = Join-Path $root delivery
@@ -92,7 +94,8 @@ internal static class GitSpec {
 }
 function New-Installer([string]$Release,[string]$Destination) {
   if ($Release.Split('.').Count -ne 4) { throw 'Expected a numeric four-part release.' }
-  $versionSrc = '[assembly: System.Reflection.AssemblyFileVersion("' + $Release + '")]' + [Environment]::NewLine +
+  $versionSrc = '[assembly: System.Reflection.AssemblyInformationalVersion("' + $productVersion + '")]' + [Environment]::NewLine +
+    '[assembly: System.Reflection.AssemblyFileVersion("' + $Release + '")]' + [Environment]::NewLine +
     '[assembly: System.Reflection.AssemblyVersion("' + $Release + '")]'
   [IO.File]::WriteAllText("$build\version.cs",$versionSrc)
   [IO.File]::WriteAllText("$app\.qingye-payload",$Release)
@@ -100,7 +103,7 @@ function New-Installer([string]$Release,[string]$Destination) {
     '/reference:System.dll','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',
     "/win32manifest:$PSScriptRoot\app.manifest","/win32icon:$build\qingye.ico","/out:$app\Qingye.exe",
     "$PSScriptRoot\Launcher.cs","$build\version.cs")
-  $defines = @('/V2','/INPUTCHARSET','UTF8',"/DVERSION=$Release","/DOUTPUT=$Destination",
+  $defines = @('/V2','/INPUTCHARSET','UTF8',"/DVERSION=$Release","/DAPP_VERSION=$productVersion","/DOUTPUT=$Destination",
     "/DICONFILE=$build\qingye.ico","/DPAYLOAD=$app","/DCLEANUP=$build\remove-files.nsh")
   if (-not $BundleGit) {
     if (Test-Path -LiteralPath "$app\runtime\git") { throw 'Online package would include Git' }

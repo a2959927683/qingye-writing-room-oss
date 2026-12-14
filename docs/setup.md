@@ -4,11 +4,11 @@
 
 ## Windows 安装版
 
-[下载 Windows x64 安装程序（EXE）](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.1/Qingye-Setup-0.1.1.1-x64.exe) · [发布页](https://github.com/a2959927683/qingye-writing-room-oss/releases/tag/v0.1.1) · [SHA-256 校验文件](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.1/Qingye-Setup-0.1.1.1-x64.exe.sha256)
+[下载 Windows x64 安装程序（EXE）](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2/Qingye-Setup-0.1.2-x64.exe) · [发布页](https://github.com/a2959927683/qingye-writing-room-oss/releases/tag/v0.1.2) · [SHA-256 校验文件](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2/Qingye-Setup-0.1.2-x64.exe.sha256)
 
 - **使用环境**：公开 EXE 面向 Windows x64，使用可用的默认浏览器和 Windows 自带的 .NET Framework 4.x。联网安装、升级和失败回退在隔离的 Windows 11 环境验证过；未验证所有 Windows 版本。
 - **安装时联网**：双击安装器，会自动从 GitHub 下载并校验约 50 MiB 的 Git 组件。无需单独安装 Git、Node.js 或 npm。安装、升级和重装时都需要联网；装完后，手写、存档和导出不需要联网下载依赖。
-- **下载校验**：安装器未签名，Windows 可能提示未知发布者。先确认文件来自上面的发布页，可在 PowerShell 运行 `Get-FileHash .\Qingye-Setup-0.1.1.1-x64.exe -Algorithm SHA256`，与校验文件中的摘要比较。SHA-256 校验文件是否一致，不能代替发行者签名。不建议关闭系统防护。
+- **下载校验**：安装器未签名，Windows 可能提示未知发布者。先确认文件来自上面的发布页，可在 PowerShell 运行 `Get-FileHash .\Qingye-Setup-0.1.2-x64.exe -Algorithm SHA256`，与校验文件中的摘要比较。SHA-256 校验文件是否一致，不能代替发行者签名。不建议关闭系统防护。
 - **首次打开**：安装完成选「现在打开青野写作室」。之后从开始菜单搜索「青野写作室」。第一次按提示设置本机管理员账号。
 - **真正退出**：先等正文保存和任务结束，再在 Windows 任务栏通知区域右键绿色叶子，选择「退出青野写作室」。关闭浏览器标签页不会退出青野。
 

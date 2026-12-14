@@ -22,7 +22,7 @@ copy("package-lock.json",join(notices,"package-lock.json"));
 copy(join(here,"sources.lock.json"),join(notices,"sources.lock.json"));
 copy(join(here,"Usage-zh.txt"),join(app,"使用说明.txt"));
 copy(join(here,"SOURCES.md"),join(notices,"SOURCES.md"));
-save(join(app,"package.json"),JSON.stringify({name:"qingye-writing-room",private:true,type:"module"}));
+save(join(app,"package.json"),JSON.stringify({name:"qingye-writing-room",version:load("package.json").version,private:true,type:"module"}));
 const start = utf8("start.mjs").replace("./server/src/index.ts","./server/src/index.js");
 if (!start.includes("./server/src/index.js")) throw Error("Unexpected application entry point");
 save(join(app,"start.mjs"),start);

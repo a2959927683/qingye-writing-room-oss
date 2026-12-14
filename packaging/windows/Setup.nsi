@@ -14,10 +14,11 @@ Name "青野写作室"
 OutFile "${OUTPUT}"
 Icon "${ICONFILE}"
 UninstallIcon "${ICONFILE}"
-VIProductVersion "${VERSION}"
+VIProductVersion "${APP_VERSION}.0"
+VIFileVersion "${VERSION}"
 VIAddVersionKey "ProductName" "青野写作室"
 VIAddVersionKey "FileDescription" "青野写作室 Windows x64 安装程序"
-VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 a2959927683"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\QingyeWritingRoom"
@@ -578,11 +579,11 @@ Section "青野写作室" Main
 
   ClearErrors
   ${If} $TestRoot != ""
-    WriteINIStr "$TestRoot\registration.ini" "installed" "version" "${VERSION}"
+    WriteINIStr "$TestRoot\registration.ini" "installed" "version" "${APP_VERSION}"
     FlushINI "$TestRoot\registration.ini"
     ClearErrors
     ReadINIStr $1 "$TestRoot\registration.ini" "installed" "version"
-    ${If} $1 != "${VERSION}"
+    ${If} $1 != "${APP_VERSION}"
       SetErrors
     ${EndIf}
     ${If} $Fault == "fail-after-registration"
@@ -598,7 +599,7 @@ Section "青野写作室" Main
       WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
       WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
     ${EndIf}
-    WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
+    WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${APP_VERSION}"
   ${EndIf}
   ${If} ${Errors}
     !insertmacro rollback 49 "未能登记程序版本。"

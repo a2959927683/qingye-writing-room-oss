@@ -1,7 +1,7 @@
 # 青野写作室 · 安装版来源与许可说明
 
-应用源码基线（MIT）：https://github.com/a2959927683/qingye-writing-room-oss/tree/931af0cb791bcfdd790346f13d520c1d170fadc6
-安装版打包与启动器源码在 packaging/windows，服务端入口在 server/src。此提交为 v0.1.1 应用基线。Windows 联网安装渠道的打包提交请以该 Release 的说明为准。
+青野 v0.1.2 源码（MIT）：https://github.com/a2959927683/qingye-writing-room-oss/tree/v0.1.2
+安装版打包与启动器源码在 packaging/windows，服务端入口在 server/src。
 应用许可见 app/LICENSE.txt。本文件与下列清单均随安装包安装于 app/notices。
 
 - Node.js v24.24.0 x64：仅带 node.exe；许可及内嵌组件说明见 Node-LICENSE.txt。
