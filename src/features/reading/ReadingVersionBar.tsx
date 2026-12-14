@@ -45,7 +45,7 @@ export function ReadingVersionBar({
       <div className="reading-readonly-banner" role="status">
         <span className="reading-readonly-text">
           <EyeIcon size="sm" />
-          <span>{readonlyLabel}</span>
+          <span>{readonlyLabel}。导出使用「导出剧情线」的最新已保存内容，不会打包历史存档。</span>
         </span>
         <button
           type="button"

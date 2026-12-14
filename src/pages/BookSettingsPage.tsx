@@ -6,7 +6,7 @@ import { TopBar } from "../components/TopBar";
 import { CloseIcon, DeconstructIcon, PlusIcon, SparkleIcon } from "../components/icons";
 import { DeconstructStylePickerModal } from "../features/deconstruct/DeconstructStylePickerModal";
 import { useToast } from "../context/Toast";
-import { ExportBookPanel } from "../features/export/ExportBookPanel";
+import { BookExport } from "../features/export/ExportBookPanel";
 import { useReportPresence } from "../features/presence/PresenceProvider";
 import { ConfirmModeControl } from "../features/proposals/ConfirmModeControl";
 import { api, jsonBody } from "../lib/api";
@@ -296,10 +296,11 @@ export function BookSettingsPage({ bookId }: { bookId: string }): ReactNode {
           </div>
         </form> : null}
         {book ? (
-          <ExportBookPanel
+          <BookExport
+            key={bookId}
             bookId={bookId}
             bookTitle={book.title}
-            doneChapterCount={book.doneChapterCount}
+            deviceLineId={book.activeLineId ?? "main"}
           />
         ) : null}
         <DeconstructStylePickerModal

@@ -13,7 +13,7 @@ import {
 } from "../components/icons";
 import { useToast } from "../context/Toast";
 import { ActionGuard, type ActionRound } from "../lib/action-guard";
-import { ExportBookPanel } from "../features/export/ExportBookPanel";
+import { BookExport } from "../features/export/ExportBookPanel";
 import type {
   ChecklistAcceptInput,
   ChecklistAcceptResult,
@@ -456,12 +456,15 @@ export function ReadingPage({
                   : "还没有章"}
               </span>
               <span className="reading-topbar-sep" aria-hidden="true" />
-              <ExportBookPanel
-                variant="compact"
-                bookId={bookId}
-                bookTitle={headerBook?.title ?? ""}
-                doneChapterCount={headerBook?.doneChapterCount ?? toc.length}
-              />
+              {view?.deviceLineId && (
+                <BookExport
+                  key={bookId}
+                  variant="compact"
+                  bookId={bookId}
+                  bookTitle={view.book.title}
+                  deviceLineId={view.deviceLineId}
+                />
+              )}
               <span className="reading-topbar-sep" aria-hidden="true" />
               {settings ? (
                 <details ref={controlsRef} className="reading-controls">

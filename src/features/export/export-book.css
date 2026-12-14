@@ -35,29 +35,43 @@
   min-height: var(--control-h);
 }
 
-.export-book-compact {
-  display: inline-flex;
+.export-book-target,
+.export-book-label {
+  display: flex;
   align-items: center;
-  gap: var(--gap-hair);
-  padding: 0;
-  border: 0;
-  background: transparent;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 
-.export-compact-btn {
-  min-height: var(--control-h);
-  padding: 0 var(--space-2);
+.export-book-target, .export-book-inline, .reading-topbar {
+  flex-wrap: wrap;
+}
+
+.export-book-label {
+  color: var(--muted-strong);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.export-book-label .select {
+  width: auto;
+  max-width: 24em;
+  padding-block: var(--space-1);
+  font-size: inherit;
+  text-overflow: ellipsis;
+}
+
+.export-book-inline :is(.export-book-label, .export-book-note) {
   font-size: var(--fs-xs);
 }
 
-@media (width < 768px) {
-  .export-book-compact {
-    flex-wrap: wrap;
-  }
-
-  .export-compact-btn {
-    min-height: var(--control-h);
-  }
+.export-book-inline .select { max-width: 15em; }
+.export-inline-error {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+  color: var(--danger);
 }
 
 .export-book-inline, .export-book-formats {
@@ -73,5 +87,3 @@
   width: auto;
   padding-inline: var(--space-2);
 }
-
-.export-book-label { color: var(--muted-strong); font-size: var(--fs-xs); white-space: nowrap; }
