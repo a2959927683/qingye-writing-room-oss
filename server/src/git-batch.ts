@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { GIT_EXE } from "./config.js";
+import { assertLineGitReady } from "./worktree-guard.js";
 
 function batchGitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -43,6 +44,7 @@ async function resolveGitDirs(cwd: string): Promise<{ gitDir: string; commonDir:
 const SHA40_RE = /^[0-9a-f]{40}$/i;
 
 export async function readHeadFast(cwd: string): Promise<string | null | undefined> {
+  assertLineGitReady(cwd);
   const dirs = await resolveGitDirs(cwd);
   if (!dirs) return null;
   let headRaw: string;
@@ -96,6 +98,7 @@ class CatFileBatchClient {
   private stderr = "";
 
   constructor(cwd: string) {
+    assertLineGitReady(cwd);
     this.proc = spawn(GIT_EXE, ["cat-file", "--batch"], {
       cwd,
       env: batchGitEnv(),
@@ -299,6 +302,7 @@ export async function readCommitSnapshotBatch(
 }
 
 export async function stagePathsFromStdin(cwd: string, paths: readonly string[]): Promise<void> {
+  assertLineGitReady(cwd);
   if (paths.length === 0) return;
   const normalized = paths.map((p) => p.replaceAll("\\", "/"));
   await new Promise<void>((resolve, reject) => {

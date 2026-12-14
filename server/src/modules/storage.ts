@@ -29,6 +29,8 @@ import {
   type CommitEntry,
 } from "../git.js";
 import { stagePathsFromStdin } from "../git-batch.js";
+import { assertLineGitReady, setLineWorktreeReady } from "../worktree-guard.js";
+import { recoverLineWorktrees } from "./worktree-links.js";
 import { publish } from "./events.js";
 import { createFileSignatureCache, invalidateFileCachePath, invalidateFileCachesInDir } from "./file-cache.js";
 
@@ -226,6 +228,7 @@ export function assertLineWritable(bookId: string, lineId: string): void {
   if (!isLineActive(bookId, lineId)) {
     throw new AppError("target_line_deleted", "这条剧情线已删除", 409);
   }
+  assertLineGitReady(lineDir(bookId, lineId));
 }
 
 export async function commitBook(
@@ -701,7 +704,7 @@ export async function createLineWorktree(bookId: string, lineId: string, commit:
   const target = lineDir(bookId, safeLineId);
   const relTarget = `.lines/${safeLineId}`;
   if (safeLineId === MAIN_LINE) throw new AppError("invalid_line_id", "不能重建初始剧情线", 409);
-  if (await pathExists(path.join(target, ".git"))) return;
+  if (await pathExists(path.join(target, ".git"))) return assertLineGitReady(target);
   await fs.mkdir(path.dirname(target), { recursive: true });
   const branch = "refs/heads/" + safeLineId;
   const existing = await runGit(root, ["for-each-ref", "--format=%(refname)", branch]);
@@ -709,22 +712,25 @@ export async function createLineWorktree(bookId: string, lineId: string, commit:
   await runGit(root, existing
     ? ["worktree", "add", relTarget, safeLineId]
     : ["worktree", "add", "-b", safeLineId, relTarget, commit]);
+  setLineWorktreeReady(target, true);
 }
 
 export async function removeLineWorktree(bookId: string, lineId: string, archive: boolean): Promise<void> {
   const root = bookDir(bookId);
   const safeLineId = assertLineId(lineId);
+  const target = lineDir(bookId, safeLineId);
+  if (await pathExists(target)) assertLineGitReady(target);
   const branch = "refs/heads/" + safeLineId;
   const head = await runGit(root, ["for-each-ref", "--format=%(objectname)", branch]);
   if (archive && head) await runGit(root, ["update-ref", "refs/archive/lines/" + safeLineId, head]);
   if (safeLineId === MAIN_LINE) {
     if (head) await runGit(root, ["switch", "--detach", head]);
   } else {
-    const target = lineDir(bookId, safeLineId);
     const registration = await runGit(root, ["worktree", "list", "--porcelain"]);
     const registered = registration.split("\n").some((row) =>
       row.startsWith("worktree ") && path.resolve(row.slice(9)) === path.resolve(target));
     if (registered) await runGit(root, ["worktree", "remove", "--force", `.lines/${safeLineId}`]);
+    setLineWorktreeReady(target, false);
   }
   if (head) await runGit(root, ["update-ref", "-d", branch, head]);
 }
@@ -868,6 +874,7 @@ export async function restoreBookDirectoryFromTrash(trashDir: string, bookId: st
     throw new AppError("book_already_exists", "同名/同编号书籍已存在，无法直接还原覆盖", 409);
   }
   await moveDirectorySafe(trashDir, dest);
+  await recoverLineWorktrees(dest);
 }
 
 export async function purgeDirectorySafe(dirPath: string): Promise<void> {
@@ -913,7 +920,7 @@ export async function withBookLock<T>(bookId: string, work: () => Promise<T>): P
 }
 
 export function withLineLock<T>(bookId: string, lineId: string, work: () => Promise<T>): Promise<T> {
-  assertLineId(lineId);
+  assertLineGitReady(lineDir(bookId, lineId));
   const deferred = deferredCommits.getStore();
   if (deferred?.active && deferred.bookId === bookId && deferred.lineId === lineId) return work();
   return withBookLock(bookId, work);

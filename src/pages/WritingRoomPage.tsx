@@ -102,6 +102,10 @@ export function WritingRoomPage({
   const [draftView, setDraftView] = useState<RoomDraftView>(NO_DRAFT);
   const [archives, setArchives] = useState<ArchiveEntry[]>([]);
   const [lineId, setLineId] = useState("main");
+  const archiveScope = bookId + ":" + lineId;
+  const archiveRequest = useRef(0);
+  const [archiveLoad, setArchiveLoad] = useState<{ scope: string; error: string | null } | null>(null);
+  const archivesReady = archiveLoad?.scope === archiveScope && !archiveLoad.error;
   const [loreCards, setLoreCards] = useState<LoreReferenceCard[]>([]);
   const [otherTaskStates, setOtherTaskStates] = useState<Record<string, WriteTask["status"]>>({});
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
@@ -322,15 +326,25 @@ export function WritingRoomPage({
   }, [bookId, chapterIdRef, dirtyRef, enterChapter, initialChapterId, recover, reloadKey, updateCleanChapter, versionRef]);
 
   const refreshArchives = useCallback(async () => {
-    const { archives } = await api<{ archives: ArchiveEntry[] }>(`/api/books/${bookId}/archives`);
-    setArchives(archives);
-  }, [bookId]);
+    const request = ++archiveRequest.current;
+    try {
+      const { archives } = await api<{ archives: ArchiveEntry[] }>("/api/books/" + bookId + "/archives", { cache: "no-store" });
+      if (request !== archiveRequest.current) return;
+      setArchives(archives);
+      setArchiveLoad({ scope: archiveScope, error: null });
+    } catch (caught) {
+      if (request !== archiveRequest.current) return;
+      setArchives([]);
+      setArchiveLoad({ scope: archiveScope, error: caught instanceof Error ? caught.message : "暂时无法读取存档，请稍后重试" });
+    }
+  }, [bookId, archiveScope]);
   const openedBookId = book?.id;
   useEffect(() => {
-    if (openedBookId) void refreshArchives().catch(() => undefined);
-  }, [openedBookId, refreshArchives]);
+    if (openedBookId === bookId) void refreshArchives();
+    return () => { archiveRequest.current++; };
+  }, [bookId, openedBookId, refreshArchives]);
   useEffect(() => {
-    if (drawer === "archives") void refreshArchives().catch(() => undefined);
+    if (drawer === "archives") void refreshArchives();
   }, [drawer, refreshArchives]);
 
   const refreshLore = useCallback(async () => {
@@ -459,7 +473,7 @@ export function WritingRoomPage({
         void refreshDraftView().catch(() => undefined);
       }
       if (event.kind === "archive") {
-        void refreshArchives().catch(() => undefined);
+        void refreshArchives();
       }
       if (event.kind === "framework") {
         void refreshFramework();
@@ -1055,7 +1069,7 @@ export function WritingRoomPage({
             onClick={() => setDrawer("archives")}
           >
             <RefreshIcon size="md" />
-            存档记录 {archives.length > 0 && <span className="rail-count">· {archives.length}</span>}
+            存档记录 {archivesReady && archives.length > 0 && <span className="rail-count">· {archives.length}</span>}
           </button>
           {!desktopLayout && !insideDrawer && roomLayout.tabletRail !== "chapters" && <Link to={`/books/${bookId}/settings`} className="rail-link"><GearIcon size="md" />本书设置</Link>}
         </div>
@@ -1184,6 +1198,23 @@ export function WritingRoomPage({
   }
 
   function renderArchiveRail(insideDrawer = false): ReactNode {
+    if (!archivesReady) {
+      const message = archiveLoad?.scope === archiveScope ? archiveLoad.error : null;
+      return (
+        <div className="rail-body stack-sm">
+          <div className="chapter-rail-head">
+            <span className="rail-title">存档记录</span>
+            <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDrawer(null)}>关闭存档记录</button>
+          </div>
+          {message ? (
+            <>
+              <div className="alert alert-error" role="alert">{message}</div>
+              <button type="button" className="btn btn-sm" onClick={() => void refreshArchives()}>重新读取存档</button>
+            </>
+          ) : <span role="status">正在读取存档…</span>}
+        </div>
+      );
+    }
     return (
       <Suspense fallback={null}>
         <ArchivePanel

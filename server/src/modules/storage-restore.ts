@@ -10,6 +10,7 @@ import { readCommitSnapshotBatch } from "../git-batch.js";
 import { publish } from "./events.js";
 import { invalidateFileCachesInDir } from "./file-cache.js";
 import { isPidAlive } from "../instance-lock.js";
+import { recoverLineWorktrees } from "./worktree-links.js";
 import {
   MAIN_LINE,
   assertBookId,
@@ -134,7 +135,12 @@ async function resumeRestore(bookId: string, lineId: string, intent: RestoreInte
 export async function recoverArchiveRestores(): Promise<void> {
   const rows = getDb().prepare("SELECT * FROM created_records WHERE kind = 'archive_restore'").all();
   for (const row of rows) {
-    await resumeRestore(String(row.book_id), String(row.line_id), JSON.parse(String(row.result_json)));
+    try {
+      await resumeRestore(String(row.book_id), String(row.line_id), JSON.parse(String(row.result_json)));
+    } catch (error) {
+      // Preserve the pending journal and its book-level write lock until repair.
+      if (!(error instanceof AppError && error.code === "line_worktree_needs_repair")) throw error;
+    }
   }
 }
 
@@ -230,6 +236,7 @@ async function cleanupStaleTmpFiles(dir: string): Promise<void> {
 export async function recoverBookGitLocks(): Promise<void> {
   for (const bookId of await listBookIds()) {
     const root = bookDir(bookId);
+    await recoverLineWorktrees(root);
     const gitDirectory = path.join(root, ".git");
     const worktrees = path.join(gitDirectory, "worktrees");
     const entries = await fs.readdir(worktrees, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {

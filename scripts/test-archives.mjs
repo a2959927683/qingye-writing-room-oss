@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sandbox } from "./test-kit.mjs";
 
-await sandbox(async ({ sample, api, request, getDb }) => {
+await sandbox(async ({ sample, api, request, getDb, dir }) => {
   const { readChapterBody } = await import("../server/src/modules/manuscript.ts");
   const { lineDir, recoverArchiveRestores, readArchivedPath } = await import("../server/src/modules/storage.ts");
   const { runGit } = await import("../server/src/git.ts");
@@ -57,6 +57,52 @@ await sandbox(async ({ sample, api, request, getDb }) => {
   assert.deepEqual(counts.all(bookId).map(r => [r.chapter_id, r.word_count]), [[chapter, countWords(first)]]);
   console.log("ok: exact archives, stale guards, safety snapshot, Git/disk additions + removals, counts and memory");
 
+  {
+    const { cp, readdir } = await import("node:fs/promises");
+    const { purgeExpiredTrash } = await import("../server/src/modules/trash.ts");
+    const fixture = await sample(2);
+    const id = fixture.chapters[0];
+    await save(fixture, id, "回收后应保留的正文。");
+    const { archive } = await api(fixture.base + "/archives", { name: "回收前" });
+    const { line } = await api(fixture.base + "/lines/fork-archive", { commitHash: archive, switchTo: false });
+    const { work } = await api("deconstruct/works/import", { filename: "灯塔.txt", text: "第一章 灯塔\n" + "船靠了岸。".repeat(100) });
+    const location = db.prepare("SELECT snapshot_dir FROM trash_items WHERE id=?");
+    const relocate = db.prepare("UPDATE trash_items SET snapshot_dir=? WHERE id=?");
+    const afterExpiry = "2999-01-01T00:00:00.000Z";
+    for (const route of [fixture.base + "/chapters/" + id, fixture.base + "/lines/" + line.id, "deconstruct/works/" + work.id]) {
+      const { trashItem } = await api(route, { confirmed: true }, "DELETE");
+      const current = location.get(trashItem.id).snapshot_dir;
+      const previous = path.join(path.dirname(current), "旧书库", trashItem.id);
+      // Both snapshots exist, but the copied database still names the old library.
+      await cp(current, previous, { recursive: true });
+      relocate.run(previous, trashItem.id);
+      assert.equal(await purgeExpiredTrash(afterExpiry), 0);
+      const item = "trash/" + trashItem.id;
+      await rejected(item + "/restore", {}, "trash_snapshot_location");
+      const res = await request(item, { confirmed: true }, "DELETE");
+      assert.equal(res.status, 409);
+      assert.equal((await res.json()).error.code, "trash_snapshot_location");
+      assert.equal(location.get(trashItem.id).snapshot_dir, previous);
+      const entries = await readdir(current);
+      assert.deepEqual(await readdir(previous), entries);
+
+      relocate.run(current, trashItem.id);
+      assert.equal((await api(item + "/restore", {})).restored.targetId, trashItem.targetId);
+      if (trashItem.kind === "chapter") {
+        assert.equal((await readChapterBody(fixture.bookId, id, trashItem.lineId)).text, "回收后应保留的正文。");
+      } else {
+        if (trashItem.kind === "deconstruct") assert.equal((await api(route)).work.id, work.id);
+        const again = (await api(route, { confirmed: true }, "DELETE")).trashItem;
+        if (again.kind === "line") await api("trash/" + again.id, { confirmed: true }, "DELETE");
+        else assert.equal(await purgeExpiredTrash(afterExpiry), 1);
+        assert.equal(location.get(again.id), undefined);
+      }
+      assert.equal(location.get(trashItem.id), undefined);
+      assert.deepEqual(await readdir(previous), entries);
+    }
+    console.log("ok: relocated trash never restores or purges old chapter, line or deconstruction snapshots");
+  }
+
   const journal = () => db.prepare("SELECT COUNT(*) n FROM created_records WHERE kind='archive_restore'").get().n;
   db.exec("CREATE TEMP TRIGGER fixture_fail BEFORE INSERT ON chapter_word_counts BEGIN SELECT RAISE(ABORT,'fixture'); END;");
   await rejected(base + "/archives/" + named.archive + "/restore", {}, "restore_pending", 500);
@@ -96,4 +142,7 @@ await sandbox(async ({ sample, api, request, getDb }) => {
   assert.equal(await readArchivedPath(forkBook.bookId, forked.lineId, forked.archive, file(a)), changed);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM created_records WHERE book_id=? AND kind='chapter_departure'").get(forkBook.bookId).n, 0);
   console.log("ok: archive detects large edits before advancing HEAD; original and new line both intact");
+
+  const { testWorktreeRelocation } = await import("./test-worktree-relocation.mjs");
+  await testWorktreeRelocation({ api, request, db, dir, book: forkBook, forked, changed });
 });

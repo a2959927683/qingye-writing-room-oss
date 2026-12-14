@@ -88,10 +88,11 @@ interface TrashDeconstructMeta {
   status: string;
 }
 
-function bookSnapshotDirectory(row: TrashItemRow): string {
-  const expected = trashSnapshotDir(row.id);
-  if (path.relative(expected, row.snapshot_dir) !== "") {
-    throw new AppError("trash_snapshot_location", "书籍快照位置与回收记录不符，未移动或清理任何目录", 409);
+function checkedSnapshotDirectory(row: TrashItemRow): string {
+  // A copied database can still name the old library. Never probe that path.
+  const expected = row.kind === "deconstruct" ? trashDeconstructSnapshotDir(row.id) : trashSnapshotDir(row.id);
+  if (!path.isAbsolute(row.snapshot_dir) || path.relative(expected, row.snapshot_dir) !== "") {
+    throw new AppError("trash_snapshot_location", "回收快照位置与当前书库不符，记录和文件已保留。请核对数据目录。", 409);
   }
   return expected;
 }
@@ -210,11 +211,13 @@ export async function purgeExpiredTrash(referenceIso: string = now()): Promise<n
       purged += await withBookLock(row.book_id, async () => {
         const fresh = getTrashRow(row.id);
         if (!fresh || interruptedBookTrash(fresh)) return 0;
-        try { await purgeDirectorySafe(bookSnapshotDirectory(fresh)); } catch { return 0; }
+        try { await purgeDirectorySafe(checkedSnapshotDirectory(fresh)); } catch { return 0; }
         return deleteTrashRow(fresh.id);
       });
       continue;
     }
+    let snapshotDir: string;
+    try { snapshotDir = checkedSnapshotDirectory(row); } catch { continue; }
     if (row.kind === "deconstruct") {
       try {
         purgeDeconstructWorkRow(row.target_id || row.book_id);
@@ -223,7 +226,7 @@ export async function purgeExpiredTrash(referenceIso: string = now()): Promise<n
       }
     }
     try {
-      await purgeDirectorySafe(row.snapshot_dir);
+      await purgeDirectorySafe(snapshotDir);
     } catch {
 
     }
@@ -584,7 +587,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
       if (!fresh) throw new AppError("trash_item_not_found", "回收记录已被处理", 404);
       const db = getDb();
       const meta = bookTrashMeta(fresh);
-      const snapshotDir = bookSnapshotDirectory(fresh);
+      const snapshotDir = checkedSnapshotDirectory(fresh);
       if (meta.bookSqlVersion !== undefined && meta.bookSqlVersion !== 2) {
         throw new AppError("trash_book_restore_failed", "不支持此书的快照版本，数据已保留", 409);
       }
@@ -630,6 +633,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
     });
   }
 
+  const snapshotDir = checkedSnapshotDirectory(row);
   if (row.kind === "chapter") {
     const lineId = assertLineId(row.line_id ?? MAIN_LINE);
     if (!(await bookExists(row.book_id))) {
@@ -638,12 +642,12 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
     if (!isLineActive(row.book_id, lineId)) {
       throw new AppError("target_line_deleted", "原剧情线已删除，请先恢复该剧情线后再恢复章节", 409);
     }
-    const metaRaw = await readFileIfExists(path.join(row.snapshot_dir, "chapter.json"));
+    const metaRaw = await readFileIfExists(path.join(snapshotDir, "chapter.json"));
     if (!metaRaw) {
       throw new AppError("trash_snapshot_missing", "章节备份文件已丢失，无法恢复", 410);
     }
     const meta = JSON.parse(metaRaw) as TrashChapterMeta;
-    const bodyText = (await readFileIfExists(path.join(row.snapshot_dir, "body.txt"))) ?? "";
+    const bodyText = (await readFileIfExists(path.join(snapshotDir, "body.txt"))) ?? "";
 
     return withLineLock(row.book_id, lineId, async () => {
       const framework = await readFramework(row.book_id, lineId);
@@ -665,7 +669,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
       }
       await commitBook(row.book_id, ["framework.json", `manuscript/${meta.chapter.id}.txt`], `从回收站恢复章节：${meta.chapter.title}`, lineId);
       deleteTrashRow(trashId);
-      await purgeDirectorySafe(row.snapshot_dir).catch(() => undefined);
+      await purgeDirectorySafe(snapshotDir).catch(() => undefined);
       publish(row.book_id, "framework", { lineId, chapterId: meta.chapter.id, restored: true });
       publish(row.book_id, "manuscript", { lineId, chapterId: meta.chapter.id, restored: true });
       publish(row.book_id, "trash", { action: "restored", kind: "chapter", trashId, bookId: row.book_id, lineId }, { type: "book" });
@@ -675,7 +679,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
 
   if (row.kind === "deconstruct") {
     const workId = assertDeconstructWorkId(row.target_id || row.book_id);
-    const workBackupDir = path.join(row.snapshot_dir, "work");
+    const workBackupDir = path.join(snapshotDir, "work");
     return withDeconstructLock(workId, async () => {
       const destDir = deconstructWorkDir(workId);
       if (await pathExists(destDir)) {
@@ -686,7 +690,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
       }
       clearDeconstructWorkDeleted(workId);
       deleteTrashRow(trashId);
-      await purgeDirectorySafe(row.snapshot_dir).catch(() => undefined);
+      await purgeDirectorySafe(snapshotDir).catch(() => undefined);
       publish(DECONSTRUCT_CHANNEL, "deconstruct", { action: "work_restored", workId, trashId }, { type: "global" });
       publish(workId, "trash", { action: "restored", kind: "deconstruct", trashId, workId }, { type: "book" });
       return { kind: "deconstruct", bookId: workId, lineId: null, targetId: workId };
@@ -708,7 +712,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
         return m && typeof m.lineName === "string" ? m : null;
       } catch { return null; }
     };
-    const meta = parseMeta(row.meta_json) ?? parseMeta(await readFileIfExists(path.join(row.snapshot_dir, "line.json")));
+    const meta = parseMeta(row.meta_json) ?? parseMeta(await readFileIfExists(path.join(snapshotDir, "line.json")));
     if (!meta) throw new AppError("trash_line_restore_failed", "剧情线描述缺失或已损坏，存档已保留", 409);
     await restoreArchivedLineWorktree(row.book_id, targetLineId);
     const db = getDb();
@@ -718,7 +722,7 @@ export async function restoreTrashItem(trashId: string): Promise<{ kind: TrashIt
     }
 
     deleteTrashRow(trashId);
-    await purgeDirectorySafe(row.snapshot_dir).catch(() => undefined);
+    await purgeDirectorySafe(snapshotDir).catch(() => undefined);
     const restoredLine = db.prepare("SELECT * FROM lines WHERE book_id = ? AND id = ?").get(row.book_id, targetLineId);
     publish(row.book_id, "line", { action: "opened", line: restoredLine, lineId: targetLineId }, { type: "book" });
     publish(row.book_id, "trash", { action: "restored", kind: "line", trashId, bookId: row.book_id, lineId: targetLineId }, { type: "book" });
@@ -740,12 +744,13 @@ export async function purgeTrashItem(trashId: string, confirmed = true): Promise
       const fresh = getTrashRow(trashId);
       if (!fresh) return;
       if (interruptedBookTrash(fresh)) throw new AppError("book_trash_pending", "回收或还原尚未完成，请先恢复该记录", 409);
-      await purgeDirectorySafe(bookSnapshotDirectory(fresh));
+      await purgeDirectorySafe(checkedSnapshotDirectory(fresh));
       deleteTrashRow(trashId);
       publish(row.book_id, "trash", { action: "purged", kind: "book", trashId, bookId: row.book_id }, { type: "book" });
     });
     return;
   }
+  const snapshotDir = checkedSnapshotDirectory(row);
   if (row.kind === "deconstruct") {
     const workId = row.target_id || row.book_id;
     try {
@@ -753,13 +758,13 @@ export async function purgeTrashItem(trashId: string, confirmed = true): Promise
     } catch {
 
     }
-    await purgeDirectorySafe(row.snapshot_dir).catch(() => undefined);
+    await purgeDirectorySafe(snapshotDir).catch(() => undefined);
     deleteTrashRow(trashId);
     publish(DECONSTRUCT_CHANNEL, "deconstruct", { action: "work_purged", workId, trashId }, { type: "global" });
     publish(workId, "trash", { action: "purged", kind: "deconstruct", trashId, workId }, { type: "book" });
     return;
   }
-  await purgeDirectorySafe(row.snapshot_dir).catch(() => undefined);
+  await purgeDirectorySafe(snapshotDir).catch(() => undefined);
   deleteTrashRow(trashId);
   publish(row.book_id, "trash", { action: "purged", kind: row.kind, trashId, bookId: row.book_id }, { type: "book" });
 }
