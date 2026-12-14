@@ -1690,7 +1690,7 @@ export function WritingRoomPage({
                       <details
                         className="chapter-outline chapter-outline-details"
                         key={`${chapter.chapterId}-${done ? "done" : "draft"}`}
-                        open={!done && !hasText}
+                        open={!done && (desktopLayout || !hasText)}
                       >
                         <summary className="chapter-outline-summary">
                           <span className="chapter-outline-label">章纲 · 必须发生的事</span>

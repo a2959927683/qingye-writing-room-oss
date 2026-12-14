@@ -9,6 +9,7 @@
 }
 
 .hero-copy {
+  min-width: 0;
   position: relative;
   z-index: 1;
   display: flex;
@@ -44,6 +45,9 @@
   margin-top: var(--space-2);
 }
 
+.hero-actions, .hero-actions > .btn { max-width: 100%; }
+.hero-current-title { overflow: hidden; text-overflow: ellipsis; }
+
 .hero-art {
   position: relative;
   z-index: 1;
@@ -66,6 +70,24 @@
   margin-left: auto;
   color: var(--accent);
   opacity: 0.68;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+}
+.hero-art-deco .icon {
+  width: 65%;
+  height: auto;
+  stroke-width: 0.65;
+}
+.hero-art-deco .icon:first-child {
+  width: 40%;
+  margin-bottom: -12%;
+  stroke-width: 1;
+}
+
+@media (max-width: 980px) {
+  .shelf-page .hero-art { display: none; }
+  .shelf-page .shelf-hero { padding: var(--space-5); }
 }
 
 .hero-art-caption {
@@ -81,6 +103,7 @@
 }
 
 .hero-art-text {
+  text-wrap: balance;
   color: var(--muted);
   font-size: var(--fs-xs);
   line-height: 1.7;

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { BookSummary, WorkflowSummaryView } from "../../shared/types";
 import { Modal } from "../components/Modal";
 import { TopBar } from "../components/TopBar";
-import { ArrowRightIcon, PlusIcon, WarningIcon } from "../components/icons";
+import { ArrowRightIcon, BookOpenIcon, LeafIcon, PlusIcon, WarningIcon } from "../components/icons";
 import { useToast } from "../context/Toast";
 import { EmptyShelfOnboarding } from "../features/onboarding/EmptyShelfOnboarding";
 import { TrashModal } from "../features/trash/TrashModal";
@@ -133,29 +133,36 @@ export function ShelfPage(): ReactNode {
       <TopBar section="shelf" />
       <main className="app-main">
         <div className="page shelf-page">
-          <section className={latest ? "shelf-hero glass has-current-book" : "shelf-hero glass"}>
+          <section className="shelf-hero glass">
             <div className="hero-copy">
-              <span className="eyebrow">{latest ? "最近打开" : "青野写作室"}</span>
-              <h1 className="hero-title">
-                {latest ? latest.title : "从这里开始写作"}
-              </h1>
+              <span className="eyebrow">书架</span>
+              <h1 className="hero-title">把故事<em>种</em>在纸上。</h1>
               <p className="hero-text">
-                {latest ? latest.synopsis : "从一句话、几份材料或一份大纲开始。"}
+                从一句梗概、一份大纲，或是脑海里的第一个场景开始。你可以先写正文，再慢慢补上人物和世界。
               </p>
               <div className="hero-actions">
-                {!latest && <Link to="/books/new" className="btn btn-primary">
+                <Link to="/books/new" className="btn btn-primary">
                   <PlusIcon size="lg" />
                   新建一本书
-                </Link>}
-                {latest ? (
-                  <Link to={latestTarget} className="btn btn-primary">
-                    继续写《{latest.title}》
+                </Link>
+                {latest && (
+                  <Link to={latestTarget} className="btn btn-outline" title={latest.title}>
+                    <span className="hero-current-title">继续写《{latest.title}》</span>
                     <ArrowRightIcon size="md" />
                   </Link>
-                ) : null}
+                )}
               </div>
             </div>
-            <div className="shelf-landscape" aria-hidden="true" />
+            <div className="hero-art">
+              <div className="hero-art-deco" aria-hidden="true">
+                <LeafIcon />
+                <BookOpenIcon />
+              </div>
+              <div className="hero-art-caption">
+                <span className="hero-art-title">先看再采纳</span>
+                <span className="hero-art-text">资料卡、章节和记忆都在自己的书里。AI 的建议，由你决定留不留。</span>
+              </div>
+            </div>
           </section>
 
           <div className="shelf-toolbar">
@@ -164,7 +171,6 @@ export function ShelfPage(): ReactNode {
               {loading ? "正在翻书架…" : `共 ${formatCount(books.length)} 本`}
             </span>
             <span className="spacer" />
-            {latest && <Link to="/books/new" className="btn btn-outline"><PlusIcon size="md" />新建一本书</Link>}
             <button
               type="button"
               className="btn btn-sm btn-outline"
@@ -288,7 +294,11 @@ export function ShelfPage(): ReactNode {
                   </article>
                 );
               })}
-
+              <Link to="/books/new" className="new-book-tile">
+                <span className="new-book-tile-icon"><PlusIcon size="xl" /></span>
+                <span className="hero-art-title">再种一本</span>
+                <span className="book-card-meta">一句梗概，重新开一块地</span>
+              </Link>
             </div>
           )}
         </div>

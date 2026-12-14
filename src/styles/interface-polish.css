@@ -327,7 +327,7 @@ input[type="radio"] {
 }
 .chapter-rail,
 .writing-assistant-rail {
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel-strong) 78%, transparent);
   border-color: var(--line);
 }
 

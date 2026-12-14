@@ -85,9 +85,6 @@
 .book-sidebar-page .chapter-name { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.35; }
 
 @media (min-width: 1200px) {
-  .writing-grid-responsive > :is(.chapter-rail, .writing-assistant-rail) {
-    background: var(--panel-form);
-  }
   .book-sidebar-page .v5-chapter-rail-group {
     color: var(--text-soft);
     font-weight: 600;
@@ -95,6 +92,13 @@
   }
   .book-sidebar-page .v5-chapter-rail-group-count { font-weight: 400; }
   .writing-assistant-rail .writing-conversation { padding: 0; box-shadow: none; }
+
+  /* 只让未连接模型时的提示卡随内容收高，已连接的对话仍占满侧栏。 */
+  .writing-assistant-rail > .writing-conversation:has(> .ai-gate-rail) {
+    overflow-y: auto;
+    padding: var(--space-2);
+  }
+  .writing-assistant-rail > .writing-conversation > .ai-gate-rail { flex: none; }
   .writing-assistant-rail .book-chat__history { padding-block: var(--space-4); gap: var(--space-4); }
   .writing-assistant-rail .book-chat__message { flex-shrink: 0; box-shadow: none; }
   .writing-assistant-rail .book-chat__message--assistant {

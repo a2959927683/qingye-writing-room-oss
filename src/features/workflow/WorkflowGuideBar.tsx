@@ -46,6 +46,12 @@ export function WorkflowGuideBar({ bookId, lineId }: WorkflowGuideBarProps): Rea
         setOpen(false);
         trigger.current?.focus();
       }}>
+      {!guideHidden && (
+        <span className="workflow-guide-summary">
+          {progress && <strong className="workflow-step-badge">{progress}</strong>}
+          <span>{workflow?.statusLabel ?? error ?? "正在读取进度…"}</span>
+        </span>
+      )}
       <button ref={trigger} className="workflow-guide-trigger" type="button"
         aria-label={title} title={title} aria-controls={panelId} aria-expanded={open}
         onClick={() => {

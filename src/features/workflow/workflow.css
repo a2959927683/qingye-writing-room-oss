@@ -114,6 +114,40 @@
 .workflow-guide-panel .btn { min-block-size: var(--control-h); }
 .workflow-guide-panel .btn-primary, .workflow-guide-panel .btn-primary:hover { color: var(--accent-ink); }
 
+.workflow-guide-summary { display: none; }
+
+/* 同一个流程控件。桌面写作时单独成行；隐藏、窄屏或低矮窗口仍留在顶栏。 */
+@media (min-width: 1200px) and (min-height: 680px) {
+  .is-writing .topbar:has(> .workflow-guide-bar[data-hidden="false"]) {
+    margin-block-end: calc(var(--control-h) + var(--page-gap));
+  }
+  .is-writing .workflow-guide-bar[data-hidden="false"] {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(100% + var(--page-gap));
+    block-size: var(--control-h);
+    padding-inline: var(--space-3) var(--space-1);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--panel-strong) 84%, transparent);
+    box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  }
+  .is-writing .workflow-guide-bar[data-hidden="false"]::before { content: none; }
+  .is-writing .workflow-guide-summary {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--fs-xs);
+    color: var(--muted-strong);
+    white-space: nowrap;
+  }
+  .is-writing .workflow-guide-summary > span { overflow: hidden; text-overflow: ellipsis; }
+  .is-writing .workflow-guide-panel {
+    max-block-size: calc(100dvh - var(--topbar-h) - var(--control-h) - 5 * var(--page-gap));
+  }
+}
+
 @media (width < 768px) {
   .workflow-guide-bar { position: static; isolation: auto; }
   .workflow-guide-bar::before { content: none; }

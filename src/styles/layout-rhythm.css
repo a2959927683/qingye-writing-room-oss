@@ -93,14 +93,6 @@
   order: 1;
 }
 
-.shelf-page .hero-copy {
-  padding: clamp(var(--space-4), 2vw, var(--space-7));
-}
-
-.shelf-page .hero-actions {
-  margin-block-start: 0;
-}
-
 .page-shell:has(> :is(.series-page, .v5-insights-page)) {
   padding: var(--page-pad);
 }
@@ -182,10 +174,6 @@
 
   .page-shell > :is(.series-page, .v5-insights-page) {
     padding-inline: 0;
-  }
-
-  .shelf-page .shelf-landscape {
-    height: var(--space-8);
   }
 }
 
