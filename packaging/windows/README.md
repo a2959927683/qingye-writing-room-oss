@@ -1,10 +1,10 @@
 # 青野写作室 Windows x64 联网安装版
 
-写作者在 Windows 11 x64 上双击 `Qingye-Setup-0.1.2-x64.exe` 即可，不用配置 Node、npm 或 Git。
+写作者在 Windows 11 x64 上双击 `Qingye-Setup-0.1.2.2-x64.exe` 即可，不用配置 Node、npm 或 Git。
 **安装、升级及重装需要访问 GitHub**，每次下载约 53 MB 的本地存档组件。安装后手写、存档和导出无需模型。
 安装器未签名。请核对发行页来源和 SHA-256，不要关闭安全防护。如何写第一章、备份和恢复见 [使用说明](Usage-zh.txt)。
 
-产品版本和发布标签为 **v0.1.2**。Windows 文件版本为 **0.1.2.1**，四段构建号用于升级和防降级检查。
+产品版本为 **v0.1.2**，本次界面更新的发布标签为 **v0.1.2+build.2**。Windows 文件版本为 **0.1.2.2**，四段构建号用于升级和防降级检查。
 以下步骤仅供开发者构建、验收。
 
 ## 重新构建
@@ -18,17 +18,16 @@ System.Drawing 和 Windows Shell。可选的浏览器检查需要 Chrome 或 Edg
 无需全局安装 Node、npm、Git、NSIS 或修改系统配置。以下命令在项目根目录运行：
 
 ```powershell
-pwsh -NoProfile -File .\packaging\windows\build.ps1 -Version 0.1.2.1 -BuildPair
+pwsh -NoProfile -File .\packaging\windows\build.ps1 -Version 0.1.2.2 -BuildPair
 if ($LASTEXITCODE) { throw "构建失败" }
 pwsh -NoProfile -File .\packaging\windows\acceptance.ps1 -FreshOnly -Browser
 if ($LASTEXITCODE) { throw "首次安装验收失败" }
 pwsh -NoProfile -File .\packaging\windows\acceptance.ps1 -Recovery -Browser
 if ($LASTEXITCODE) { throw "验收失败" }
-Get-FileHash ..\delivery\Qingye-Setup-0.1.2.1-x64.exe -Algorithm SHA256
+Get-FileHash ..\delivery\Qingye-Setup-0.1.2.2-x64.exe -Algorithm SHA256
 ```
 
-构建和验收使用四段文件名。验收通过后，只将同一联网 EXE 复制为 `Qingye-Setup-0.1.2-x64.exe`，
-核对两份 SHA-256 相同，再用公开文件名生成 `Qingye-Setup-0.1.2-x64.exe.sha256`。不发布测试和日志文件。
+构建、验收和发布均使用四段文件名。验收通过后，仅发布 `Qingye-Setup-0.1.2.2-x64.exe` 及其同名 `.exe.sha256` 校验文件，不发布测试和日志文件。
 
 - `-BuildPair` 构建两个**同源**测试版本（0.1.0.2 和指定的较新版），用于可复现测试。
   不等于用旧发布版测试跨版本数据迁移。只生成安装包时省略 `-BuildPair`。
@@ -37,7 +36,7 @@ Get-FileHash ..\delivery\Qingye-Setup-0.1.2.1-x64.exe -Algorithm SHA256
 
 ```powershell
 $old = (Resolve-Path ..\work\Qingye-Baseline.exe).Path
-pwsh -NoProfile -File .\packaging\windows\build.ps1 -Version 0.1.2.1 -LegacyBaseline $old 2>&1 | Tee-Object ..\delivery\Build.log
+pwsh -NoProfile -File .\packaging\windows\build.ps1 -Version 0.1.2.2 -LegacyBaseline $old 2>&1 | Tee-Object ..\delivery\Build.log
 if ($LASTEXITCODE) { throw "构建失败" }
 pwsh -NoProfile -File .\packaging\windows\acceptance.ps1 -FreshOnly -Browser
 if ($LASTEXITCODE) { throw "首次安装验收失败" }

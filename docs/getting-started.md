@@ -4,7 +4,7 @@
 
 ## 1. 打开青野
 
-- **Windows x64**：[下载联网安装程序（EXE）](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2/Qingye-Setup-0.1.2-x64.exe)，双击后选择「现在打开青野写作室」。应用会在本机浏览器打开。安装前请看[联网安装、校验与退出说明](setup.md#windows-安装版)。
+- **Windows x64**：[下载联网安装程序（EXE）](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2%2Bbuild.2/Qingye-Setup-0.1.2.2-x64.exe)，双击后选择「现在打开青野写作室」。应用会在本机浏览器打开。安装前请看[联网安装、校验与退出说明](setup.md#windows-安装版)。
 - **从源码运行**：见[环境要求与启动命令](setup.md#从源码运行)。
 
 第一次打开，要创建本机管理员账号。这是本机青野的账号，不是注册云端服务，也不需要填写模型密钥。安装版后来可以直接从 Windows 开始菜单找「青野写作室」。

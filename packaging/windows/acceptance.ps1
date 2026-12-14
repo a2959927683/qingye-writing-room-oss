@@ -1,7 +1,7 @@
 #requires -Version 7.2
 # Integration test: actual Setup + .lnk + tray executable. No write to the real profile or uninstall key.
 [CmdletBinding()] param(
-  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version='0.1.2.1',
+  [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version='0.1.2.2',
   [switch]$Browser,[switch]$Recovery,[switch]$FreshOnly,[switch]$BundleGit
 )
 if ($Recovery -and $FreshOnly) { throw 'Use two separate runs: -FreshOnly and -Recovery' }

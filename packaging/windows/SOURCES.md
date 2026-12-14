@@ -1,6 +1,6 @@
 # 青野写作室 · 安装版来源与许可说明
 
-青野 v0.1.2 源码（MIT）：https://github.com/a2959927683/qingye-writing-room-oss/tree/v0.1.2
+青野 v0.1.2（构建 0.1.2.2）源码（MIT）：https://github.com/a2959927683/qingye-writing-room-oss/tree/v0.1.2%2Bbuild.2
 安装版打包与启动器源码在 packaging/windows，服务端入口在 server/src。
 应用许可见 app/LICENSE.txt。本文件与下列清单均随安装包安装于 app/notices。
 
