@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Author Handbook / 使用手册
+    url: https://github.com/a2959927683/qingye-writing-room-oss/blob/main/docs/README.md
+    about: Browse setup, writing workflow, and backup documentation / 查看安装、写作流程与备份说明
+  - name: Security Vulnerability / 安全漏洞私密报告
+    url: https://github.com/a2959927683/qingye-writing-room-oss/security/advisories/new
+    about: Privately report a security vulnerability instead of opening a public issue

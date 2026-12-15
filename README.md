@@ -1,33 +1,67 @@
-# 青野写作室
+**English** · [简体中文](README.zh-CN.md)
 
-**青野是一套在本机运行、用浏览器打开的中文长篇小说写作工作台。** 在同一本书里管理卷章、正文、人物设定和伏笔。可以全程手写，也可以接入自己的模型起草、审稿和改稿。AI 草稿默认由作者审阅后才采纳。
+# Qingye Writing Room (青野写作室)
 
-例如，你想把一场认亲戏提前十章。可以先在人际关系图和章节时间线上回查：两人当时是什么关系，哪些线索已经铺过？再从旧存档另开一条剧情线试写。原线保留，两版都看过之后，还能挑出整章或资料卡合回来。
+[![Windows CI](https://github.com/a2959927683/qingye-writing-room-oss/actions/workflows/windows-ci.yml/badge.svg)](https://github.com/a2959927683/qingye-writing-room-oss/actions/workflows/windows-ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/a2959927683/qingye-writing-room-oss)](https://github.com/a2959927683/qingye-writing-room-oss/releases)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D24.9.0-339933)](package.json)
 
-[快速开始](#快速开始) · [从开书到成书](#从开书到成书) · [模型与数据](#模型与数据) · [开发与目录](#开发与目录) · [更新日志](CHANGELOG.md)
+**Qingye Writing Room is a local-first, Git-backed AI writing workbench for long-form fiction (tailored for Chinese novels).** Manage parts, chapters, prose, worldbuilding cards, continuity memory, and foreshadowing in one browser-based workspace running on your own machine. Write purely by hand offline, or bring your own API keys for drafting, critique, and revision—every AI output stays a reviewable proposal until you accept it.
 
-## 文档导航
+For example, if you want to move a pivotal reveal ten chapters earlier, you can scrub the character relationship graph and chapter timeline to verify what each character knew at that moment, fork a new storyline from an earlier snapshot, write and compare both versions side by side, and selectively merge chapters or worldbuilding cards back.
 
-[完整使用手册](docs/README.md) · [第一次使用](docs/getting-started.md) · [安装与排查](docs/setup.md)
+[Interface Preview](#interface-preview) · [Core Capabilities](#core-capabilities) · [Quick Start](#quick-start) · [AI Providers & Privacy](#ai-providers--privacy) · [Architecture](#architecture) · [Testing & Contributing](#testing--contributing)
 
-- **写作与版本**：[书架、框架与写作室](docs/writing-room.md) · [存档、剧情线与对比](docs/versions.md)
-- **长篇管理**：[资料、记忆与连续性](docs/world-and-continuity.md) · [系列共享设定](docs/world-and-continuity.md#系列共享设定与独立卡) · [洞察与检查](docs/insights.md)
-- **AI 与参考**：[模型设置](docs/model-setup.md) · [AI 写作与审阅](docs/ai-writing.md) · [拆书库](docs/reference-library.md)
-- **设置与交稿**：[文体和本书设置](docs/settings-and-templates.md) · [导出与备份](docs/export-and-backup.md)
+---
 
-## 快速开始
+## Interface Preview
 
-### Windows x64 安装版
+![Qingye Writing Room workspace](docs/assets/writing-room.png)
+*Main Writing Room: distraction-free manuscript sheet, collapsible outline, chapter rail, and reviewable AI panel.*
 
-[**下载 Windows 安装程序（EXE）**](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2%2Bbuild.2/Qingye-Setup-0.1.2.2-x64.exe)。下载后双击安装；安装和升级时需要联网从 GitHub 获取 Git，无需自行安装 Git、Node.js 或 npm。装好后，手动写作、存档和导出都可离线使用。
+| Bookshelf & Progress Tracking | Character Relationship Graph | Git-Backed Storylines & Archives |
+| --- | --- | --- |
+| ![Bookshelf view](docs/assets/bookshelf.png) | ![Character relationship graph](docs/assets/insights-graph.png) | ![Storyline branching modal](docs/assets/versions-storylines.png) |
 
-初次启动会在本机浏览器打开青野，按提示注册本机管理员。安装器尚未签名，Windows 可能提示未知发布者；发布页提供 SHA-256 校验文件。升级前请退出青野并备份整个数据目录。详见 [Windows 安装与升级说明](packaging/windows/README.md)。
+---
 
-### 从源码启动
+## Core Capabilities
 
-需要 **Node.js 24.9.0 或更高版本**、npm 和命令行 Git。
+- **Local-First & Offline-Capable**  
+  Manuscripts are stored on local disk as plain text and structured JSON/JSONL files, backed by SQLite for app state and an isolated Git repository per book. Manual writing, versioning, and publishing exports (**EPUB**, **DOCX**, **chapter-split TXT ZIP**) work completely offline with zero AI configuration.
 
-首次启动前，建议设置随机的 `WRITE_INVITE_CODE`。设置后，首个账号注册时也需要邀请码。首个账号是管理员；完成注册前不要将服务暴露到外网。
+- **Git-Backed Storyline Branching & Safe Merging**  
+  Create named checkpoints, fork alternate plotlines from any historical commit or major retrospective chapter edit, preview diffs side by side, and selectively merge chapters or lore cards across storylines with stale-preview checks, line locks, and crash recovery.
+
+- **Long-Form Continuity, Memory & Insights**  
+  Organize multi-part book frameworks, worldbuilding cards, and cross-book series lore with visibility rules. Track chapter-scoped character states, relationships, item ownership, and character knowledge (`asOf`), inspect interactive relationship graphs (`@xyflow/react`), trace foreshadowing arcs, and view deterministic quality trends.
+
+- **Human-in-the-Loop AI & BYOK Model Routing**  
+  Draft full chapters, branch scene-by-scene, expand or rewrite selections, run inline editorial critiques, and simulate beta readers—with pending checklists and rollbackable auto-accept receipts. Bring your own key (BYOK) using **OpenAI Responses API (`/v1/responses`)**, **OpenAI Chat Completions API (`/v1/chat/completions`)**, or **Anthropic Messages API (`/v1/messages`)** via any custom OpenAI-compatible base URL, with per-task model routing (writing, review, chat, memory extraction, reference analysis).
+
+- **Reference Library & Custom Genres**  
+  Import authorized TXT/EPUB reference works into an isolated library to analyze chapter pacing, sentence length, dialogue ratios, emotional curves, and abstract techniques without mixing reference text into your active manuscript. Includes customizable genre templates for novels, essays, and non-fiction with source citations.
+
+- **Verified Windows x64 Installer & Offline Regression Suite**  
+  Reproducible Windows x64 installer with `.sha256` checksums, atomic upgrade recovery, and 6 isolated offline regression suites (`npm test`) covering archival integrity, storyline merges, exports, streaming draft lifecycles, crash recovery, and clean shutdown.
+
+---
+
+## Quick Start
+
+### Windows x64 Installer
+
+1. Download [**Qingye-Setup-0.1.2.2-x64.exe**](https://github.com/a2959927683/qingye-writing-room-oss/releases/download/v0.1.2%2Bbuild.2/Qingye-Setup-0.1.2.2-x64.exe) from [GitHub Releases](https://github.com/a2959927683/qingye-writing-room-oss/releases).
+2. Double-click to install. The installer downloads and verifies Git for Windows from GitHub during install/upgrade—no separate Node.js, npm, or Git setup is required.
+3. On first launch, Qingye opens in your local browser and guides you to register the local admin account.
+
+> [!NOTE]
+> The Windows installer is currently unsigned, so Windows SmartScreen may show an unknown publisher prompt. Always download from [GitHub Releases](https://github.com/a2959927683/qingye-writing-room-oss/releases) and verify the published `.sha256` file. Before upgrading, quit Qingye and back up your entire data directory. See [Windows Packaging & Acceptance](packaging/windows/README.md).
+
+### Run from Source
+
+Requires **Node.js >= 24.9.0** (for built-in `node:sqlite`), **npm**, and command-line **Git**.
 
 ```sh
 git clone https://github.com/a2959927683/qingye-writing-room-oss.git
@@ -37,48 +71,64 @@ npm run build
 npm start
 ```
 
-打开 <http://127.0.0.1:5173>，注册本机管理员。第一次试用无需模型密钥：在书架新建一本书，选「先不生成，直接建书」，写一段正文，再点「本章写完」。之后可以到「本书设置」试导出。
+Open <http://127.0.0.1:5173> in your browser and create the initial local administrator account. You can test the complete writing, versioning, and export workflow immediately without configuring an AI provider by choosing **「先不生成，直接建书」** (Create book directly without AI).
 
-## 从开书到成书
+*(If exposing the server beyond localhost, set a random `WRITE_INVITE_CODE` before first launch and set `WRITE_ALLOW_REGISTRATION=0` after creating your admin account.)*
 
-1. **搭出一本书。** 在「框架」里按部、章安排故事，在「资料库」管理人物、地点和世界观。接入模型后，可以从梗概生成待采纳的资料卡，也能把已有大纲粘贴进框架整理。写系列时，多本书可以共用资料卡，并指定某张卡从哪一本起可见。
-2. **写章之前，先看前情。** 记忆本按章节记录人物状态、关系、物品归属和角色知情情况。接入模型后，完稿或采纳草稿可触发提取，存疑记录留给作者确认。起草新章时，青野按当前剧情线取用截至上一章的有效记忆。你可以预览本章资料包、增减资料卡、限制后续章纲范围。草稿会保留当时用的资料包，事后改了设定也能回查。
-3. **起草、审稿和修订分开做。** 可以按章纲起草整章，或用「边写边选」在关键处决定走向；也可以选中一段单独改写。审稿批注能定位到原文，不采纳的可以忽略，也能选中部分批注做局部修订。修改清单可逐项对比、勾选。想从读者角度检查节奏，还可以使用 AI 试读。
-4. **回查伏笔，试改走向。** 「洞察」可以按章回看人物关系、伏笔的埋设与回收，并查找可能的前后矛盾。版本页能对照存档、另开剧情线。手动大改旧章达到设定阈值、且后面已有写完的章节时，也会另开一条线，保留原线。
-5. **通读后导出。** 可以切换剧情线，或只读回看历史存档。设了「正式版」后，默认阅读和导出优先使用正式版；没设则使用当前线。成书导出包含已写完的正式正文，可选 EPUB、Word（DOCX）或分章 TXT（ZIP），未采纳草稿不会混入正文。
+### Environment Variables
 
-### 拆书与其他文体
+Qingye reads process environment variables directly (it does not auto-load `.env` files):
 
-「拆书库」单独存放有权使用的 TXT / EPUB 参考作品，可查看卷章结构、句长和对话占比。接入模型后，还可以分析结构与情绪变化，提炼抽象技法和文风说明，供自己的作品参考。导入参考作品不会把它变成正在写的书稿。
-
-除了小说，也支持随笔、纪实等内置文体和自定义模板。纪实写作可以记录信源，把待核实的推测单独列出。
-
-## 模型与数据
-
-**不配模型就能写。** 书稿默认保存在本机。要使用 AI，在「设置 → 中转站」填写服务地址、密钥和模型名，选择 OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages。不同任务可以指定不同模型。
-
-**使用远程模型时，相关文本会发往你配置的服务。** 生成、记忆整理和审稿等任务会发送所需的正文和上下文；AI 拆书也可能发送参考作品的章节原文或样本文本。接入前请核对资料的使用权限、服务商的数据政策和费用。模型调用也可能出现在后台；新书默认启用下一章预写，可在「本书设置」关闭，预写稿不会直接覆盖正文。
-
-服务读取进程环境变量，不会自动加载 `.env`：
-
-| 变量 | 用途 |
+| Variable | Description |
 | --- | --- |
-| `HOST`、`PORT` | 默认监听 `127.0.0.1:5173`，仅限本机访问。 |
-| `WRITE_INVITE_CODE` | 要求注册时填写邀请码，首次注册也适用。 |
-| `WRITE_ALLOW_REGISTRATION` | 设为 `0` 可关闭首个管理员之后的自助注册。 |
-| `WRITE_DATA_DIR` | 默认使用项目下的 `data/`。可以改用独立目录；切换路径不会迁移旧数据。 |
+| `HOST`, `PORT` | Bind address and port. Defaults to `127.0.0.1:5173` (localhost-only). |
+| `WRITE_INVITE_CODE` | Require an invite code during account registration (including the first admin). |
+| `WRITE_ALLOW_REGISTRATION` | Set to `0` to disable self-registration after the initial admin exists. |
+| `WRITE_DATA_DIR` | Data directory path (defaults to `./data`). Must remain outside `.git`, `dist`, and `public`. |
 
-**备份有两种。** 「整书备份」ZIP 只打包导出所用剧情线的书稿与资料，不含内部 Git 历史、应用数据库或密钥。要保留账号、设置、全部版本和剧情线，请先停服，再复制整个数据目录，包括隐藏的 Git 和剧情线目录。应用备份可能包含凭据，请妥善保管，不要提交到代码仓库。
+---
 
-## 开发与目录
+## AI Providers & Privacy
 
-- [`src/`](src/)：React、Vite 和 Tiptap 前端，包含页面、编辑器和写作功能。
-- [`server/src/`](server/src/)：Node.js / Hono 服务，提供 API 并托管构建后的页面。正文存为文本，结构和设定使用文件保存，SQLite 保存应用状态。Git 用于每本书的版本存档和剧情线。
-- [`shared/`](shared/)：前后端共享的类型和文本处理逻辑。
-- [`public/`](public/)：随应用发布的静态文件和字体。
+- **Zero API Keys Required to Write**: All core authoring, chapter outlining, worldbuilding cards, Git snapshots, storyline branching, and EPUB/DOCX/TXT exports run locally.
+- **BYOK Protocol Support**: Configure your API base URL, API key, and model names in **Settings** (`设置 → 中转站`), choosing **OpenAI Chat Completions**, **OpenAI Responses**, or **Anthropic Messages**, with optional per-task model overrides (drafting, critique, chat, memory extraction, reference analysis).
+- **Data Boundaries**: When AI features are invoked (including optional background next-chapter prewriting, which can be toggled off per book), only the relevant manuscript context or selected reference excerpts are transmitted to your configured endpoint.
+- **Backups**: Single-book ZIP backups export chapters and lore for one storyline. To preserve all accounts, settings, SQLite state, and full Git storyline histories, stop the server and back up the entire `WRITE_DATA_DIR`.
 
-运行 `npm run typecheck` 检查前后端类型。修改界面后运行 `npm run build`，再用 `npm start` 启动。
+---
 
-## 许可
+## Architecture
 
-源码采用 [MIT 许可证](LICENSE)。随附字体和第三方组件保留各自的许可，详见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+- [`src/`](src/) — React 19, Vite 7, Tiptap v3 rich-text editor, and `@xyflow/react` relationship graphs.
+- [`server/src/`](server/src/) — Node.js + Hono API server & static host; stores manuscripts as plain text, lore/memory as structured files, application state in `node:sqlite`, and per-book history/branches via isolated Git repositories.
+- [`shared/`](shared/) — Shared TypeScript types, graph models, error parsers, and text utilities.
+- [`packaging/`](packaging/) — Reproducible NSIS + .NET launcher Windows x64 installer scripts and isolated acceptance tests.
+- [`scripts/`](scripts/) — Offline E2E regression test suites and optional live API smoke test.
+- [`docs/`](docs/) — Modular Chinese author handbook ([docs/README.md](docs/README.md)).
+- [`public/`](public/) — Static theme backgrounds and bundled SIL OFL fonts.
+
+---
+
+## Testing & Contributing
+
+Run typechecks, offline regression tests, and the production build from the repository root:
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+`npm test` executes six isolated offline suites (`test-archives`, `test-merge`, `test-export`, `test-writing-live`, `test-writing-recovery`, `test-shutdown`) using temporary directories, real SQLite, local Git, and synthetic SSE streams. See [TESTING.md](TESTING.md) for details.
+
+- **Author Handbook (中文使用手册)**: [docs/README.md](docs/README.md)
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md)
+- **Contributing**: [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Security Policy**: [SECURITY.md](SECURITY.md)
+- **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+
+---
+
+## License
+
+Source code is licensed under the [MIT License](LICENSE). Bundled fonts and third-party dependencies retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

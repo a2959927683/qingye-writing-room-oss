@@ -1,0 +1,50 @@
+name: Bug Report / 问题反馈
+description: Report a bug or unexpected behavior / 反馈 Bug 或异常行为
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please avoid pasting private API keys or sensitive manuscripts.
+        感谢反馈问题！请勿在描述中粘贴个人 API 密钥或隐私稿件原文。
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Installation Method / 运行方式
+      options:
+        - Windows x64 Installer (EXE) / Windows 安装版
+        - From source (`npm start`) / 源码启动
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App Version & Environment / 版本与环境
+      description: Release tag or commit SHA, OS, and Node.js version (if running from source)
+      placeholder: "e.g., v0.1.2+build.2 on Windows 11 x64 / Node 24.9.0"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 发生了什么？
+      description: Describe the issue clearly, including any error messages shown in the UI or console.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / 复现步骤
+      placeholder: |
+        1. Open...
+        2. Click...
+        3. See error...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior / 预期行为
+    validations:
+      required: false

@@ -24,4 +24,4 @@
 
 这里以青野 0.1.2 的功能和界面为准。需要查看新版本，请打开[发布页](https://github.com/a2959927683/qingye-writing-room-oss/releases)。
 
-[返回项目首页](../README.md) · [反馈问题](https://github.com/a2959927683/qingye-writing-room-oss/issues)
+[English README](../README.md) · [中文首页](../README.zh-CN.md) · [反馈问题](https://github.com/a2959927683/qingye-writing-room-oss/issues)

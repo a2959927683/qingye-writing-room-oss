@@ -1,0 +1,24 @@
+name: Feature Request / 功能建议
+description: Suggest an improvement or new capability / 提出新功能或改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Writing Workflow Need / 遇到的问题或写作场景需求
+      description: What workflow or pain point does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution / 期望的实现方式
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or Extra Context / 备选方案或补充说明
+    validations:
+      required: false
