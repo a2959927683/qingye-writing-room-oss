@@ -20,6 +20,20 @@ npm run build
 | `scripts/test-writing-recovery.mjs` | 注入草稿和资料包保存失败、31 天清理、51 个新资料包、两次重新开库、上一章完稿确认、准备期取消、去重队列与流式中断。 |
 | `scripts/test-shutdown.mjs` | 桌面启动握手、stdin EOF、最后一笔 HTTP 写入、超时与异常非零退出。 |
 
+## 可选：框架页章纲定位（真实浏览器）
+
+在仓库根目录安装项目依赖、执行 `npm run build` 后，使用可用的 `playwright-core` 和 Chromium 浏览器。例如在 Windows PowerShell 中：
+
+```powershell
+npm install --no-save --package-lock=false playwright-core
+$env:QINGYE_TEST_BROWSER = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+node --import tsx scripts/test-framework-outline.mjs
+```
+
+可以将路径换为本机 Edge 或其他 Chromium 可执行文件。浏览器使用临时配置；测试将页面请求直接交给临时书库的应用路由，不监听端口、不调用模型。此项不加入默认 `npm test`。
+
+覆盖单卷 100 章的第 80 章、双卷 20+21 和 20+20 章的第 38 章，分别保存、取消、收起。在下一次交互前，校验编辑按钮在实际可见区域内且获得焦点、页面与各卷滚动位置不跳，并读回章纲核对保存结果。另测 Esc、窄屏返回、版本冲突保留输入后重试，以及保存未完成时打开弹窗不被抢走焦点。
+
 ## 可选：真实模型联调
 
 仅在明确愿意产生模型费用时，用一次性进程环境注入以下三项，再运行 `npm run test:live`：

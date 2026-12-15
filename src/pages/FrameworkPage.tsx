@@ -1,5 +1,5 @@
 import { preferredScrollBehavior } from "../lib/motion";
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   FRAMEWORK_LIMITS,
   type BookSummary,
@@ -29,7 +29,7 @@ import { useToast } from "../context/Toast";
 import { actionGuard } from "../lib/action-guard";
 import { ApiError, api, jsonBody } from "../lib/api";
 import { getCachedBook } from "../lib/book-cache";
-import { isImeComposing } from "../lib/dialog";
+import { dialogStack, isImeComposing } from "../lib/dialog";
 import { useBookEvents } from "../lib/events";
 import { MobileDetailBack } from "../features/mobile/MobileDetailBack";
 import { useReportPresence } from "../features/presence/PresenceProvider";
@@ -43,7 +43,7 @@ import { fetchSyncStates } from "../features/diagnostics/diagnostics-api";
 import { ForeshadowingModal } from "../features/foreshadowing/ForeshadowingModal";
 import { ChapterFreedomSelector } from "../features/writing/ChapterFreedomSelector";
 import { TechniqueAttachPicker } from "../features/deconstruct/TechniqueAttachPicker";
-import { VirtualList } from "../features/scale/VirtualList";
+import { VirtualList, type VirtualListHandle } from "../features/scale/VirtualList";
 import "../features/diagnostics/diagnostics.css";
 import { FrameworkStructureEditor, isFrameworkConflictError, type StructureAction } from "./FrameworkStructureEditor";
 
@@ -62,6 +62,12 @@ interface DraftFailureState {
   message: string;
   diagnostics?: string[];
   rawOutputPreview?: string;
+}
+
+interface OutlineEdit {
+  chapterId: string;
+  lineId: string;
+  origin?: { partId: string; index: number; listTop?: number; pageTop: number };
 }
 
 interface OutlineForm {
@@ -93,7 +99,9 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
   const [partForm, setPartForm] = useState<DraftPart | null>(null);
   const [partFormError, setPartFormError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const lineId = book?.activeLineId ?? "main";
+  const [edit, setEdit] = useState<OutlineEdit | null>(null);
+  const editingId = edit?.lineId === lineId ? edit.chapterId : null;
   const [form, setForm] = useState<OutlineForm>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [formConflict, setFormConflict] = useState(false);
@@ -121,7 +129,8 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
   const formRef = useRef<HTMLTextAreaElement>(null);
   const highlightTimerRef = useRef<number | null>(null);
 
-  const editButtonRef = useRef<HTMLButtonElement | null>(null);
+  const activeEdit = useRef<OutlineEdit | null>(null);
+  const partLists = useRef(new Map<string, VirtualListHandle>());
   const mountedRef = useRef(true);
   const latestRead = useRef(0);
   useEffect(() => {
@@ -351,11 +360,54 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
     }
   }
 
-  function startEdit(chapterId: string, opener?: HTMLButtonElement | null): void {
+  // Each editor instance owns its async work, even when the same chapter is reopened.
+  useLayoutEffect(() => {
+    const previous = activeEdit.current;
+    activeEdit.current = edit?.lineId === lineId ? edit : null;
+    if (edit) {
+      if (edit.lineId !== lineId) return;
+      // A jump from the audit dialog first releases that dialog's focus trap.
+      const frame = requestAnimationFrame(() => {
+        if (dialogStack.size || activeEdit.current !== edit) return;
+        const input = formRef.current ?? document.getElementById(`title-${edit.chapterId}`);
+        input?.focus({ preventScroll: true });
+        input?.scrollIntoView({ block: "center", behavior: "instant" });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    // A dialog opened while a save was in flight now owns focus and scrolling.
+    if (!previous || previous.lineId !== lineId || dialogStack.size) return;
+
+    // Editing replaces this part's virtual list. Restore both scroll containers,
+    // then find the *new* button after VirtualList has rendered the requested range.
+    const { chapterId, origin } = previous;
+    const part = framework?.parts.find(p => p.chapters.some(c => c.id === chapterId));
+    if (!part) return;
+    const index = part.chapters.findIndex(c => c.id === chapterId);
+    const list = partLists.current.get(part.id);
+    const samePosition = origin?.partId === part.id && origin.index === index
+      && (!list || origin.listTop !== undefined);
+    if (samePosition) {
+      list?.scrollToOffset(origin.listTop ?? 0);
+      window.scrollTo({ top: origin.pageTop, behavior: "instant" });
+    } else {
+      list?.scrollToIndex(index, "center");
+    }
+    const frame = requestAnimationFrame(() => {
+      if (dialogStack.size || activeEdit.current) return;
+      const button = document.querySelector<HTMLButtonElement>(
+        `[data-framework-chapter-id="${CSS.escape(chapterId)}"] [data-edit-outline]`,
+      );
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView({ block: samePosition ? "nearest" : "center", inline: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [edit, lineId]);
+
+  function startEdit(chapterId: string, origin?: OutlineEdit["origin"]): void {
     const chapter = chapters.find((item) => item.id === chapterId);
     if (!chapter) return;
-    editButtonRef.current = opener ?? null;
-    setEditingId(chapterId);
+    setEdit({ chapterId, lineId, origin });
     setForm({
       title: chapter.title,
       outline: chapter.outline,
@@ -368,7 +420,6 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
     });
     setFormError(null);
     setFormConflict(false);
-    window.setTimeout(() => formRef.current?.focus(), 0);
   }
 
   async function moveChapterDirection(part: Framework["parts"][number], index: number, delta: -1 | 1): Promise<void> {
@@ -391,13 +442,9 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
   }
 
   function cancelEdit(): void {
-    const opener = editButtonRef.current;
-    editButtonRef.current = null;
-    setEditingId(null);
+    setEdit(null);
     setFormError(null);
     setFormConflict(false);
-
-    window.setTimeout(() => opener?.focus(), 0);
   }
 
   async function saveOutline(): Promise<void> {
@@ -431,14 +478,14 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
             .filter(Boolean),
         }),
       });
+      if (!mountedRef.current || activeEdit.current !== edit) return;
       await load();
-      if (!mountedRef.current) return;
-      setEditingId((curr) => (curr === savingChapterId ? null : curr));
+      if (!mountedRef.current || activeEdit.current !== edit) return;
+      setEdit(null);
       setSavedChapterId(savingChapterId);
-      editButtonRef.current = null;
       showToast(`${labels.outlineUnit}已保存`, "success");
     } catch (caught) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || activeEdit.current !== edit) return;
       setFormError(caught instanceof Error ? caught.message : "保存没有成功，请稍后再试");
       setFormConflict(isFrameworkConflictError(caught));
     } finally {
@@ -451,7 +498,7 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
     setReloadingFormVersion(true);
     try {
       const frameworkData = await api<FrameworkResponse>(`/api/books/${bookId}/framework`);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || activeEdit.current !== edit) return;
       setFramework(frameworkData.framework);
       setFrameworkVersion(frameworkData.version);
       setTemplate(frameworkData.template);
@@ -469,7 +516,7 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
       setFormConflict(false);
       showToast("已载入最新版本，可以重新保存", "info");
     } catch (caught) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || activeEdit.current !== edit) return;
       setFormError(caught instanceof Error ? caught.message : "重新载入失败，请稍后再试");
     } finally {
       if (mountedRef.current) setReloadingFormVersion(false);
@@ -485,7 +532,9 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
         section="framework"
         pendingCount={(headerBook?.pendingDraftCount ?? 0) + (headerBook?.pendingFrameworkCount ?? 0)}
         onLineChanged={() => {
-          setEditingId(null);
+          ++latestRead.current;
+          activeEdit.current = null;
+          setEdit(null);
           setEditingPartId(null);
           setSavedChapterId(null);
           setReloadKey((key) => key + 1);
@@ -1021,9 +1070,11 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-quiet"
-                                onClick={(event) =>
-                                  editing ? cancelEdit() : startEdit(chapter.id, event.currentTarget)
-                                }
+                                data-edit-outline
+                                onClick={() => editing ? cancelEdit() : startEdit(chapter.id, {
+                                  partId: part.id, index, pageTop: window.scrollY,
+                                  listTop: partLists.current.get(part.id)?.getScrollElement()?.scrollTop,
+                                })}
                               >
                                 {editing ? "收起" : labels.editOutlineButton}
                               </button>
@@ -1237,6 +1288,10 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
                         const rowHeight = 128;
                         return (
                           <VirtualList
+                            ref={(list) => {
+                              if (list) partLists.current.set(part.id, list);
+                              else partLists.current.delete(part.id);
+                            }}
                             items={part.chapters}
                             itemHeight={rowHeight}
                             height={Math.min(part.chapters.length * rowHeight, 640)}
@@ -1427,11 +1482,6 @@ export function FrameworkPage({ bookId }: { bookId: string }): ReactNode {
           onJumpChapter={(targetChId, auditKind) => {
             if (auditKind === "framework_audit") {
               startEdit(targetChId);
-              window.setTimeout(() => {
-                const el = document.querySelector<HTMLElement>(`[data-framework-chapter-id="${CSS.escape(targetChId)}"]`);
-                el?.scrollIntoView({ behavior: preferredScrollBehavior(), block: "center" });
-                formRef.current?.focus();
-              }, 30);
               return;
             }
             navigate(`/books/${bookId}/write?chapter=${targetChId}`);
