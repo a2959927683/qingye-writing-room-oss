@@ -2,6 +2,7 @@
 
 # Qingye Writing Room (青野写作室)
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Try_Online-0f766e?style=flat)](https://demo-write.6da6da.site)
 [![Windows CI](https://github.com/a2959927683/qingye-writing-room-oss/actions/workflows/windows-ci.yml/badge.svg)](https://github.com/a2959927683/qingye-writing-room-oss/actions/workflows/windows-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/a2959927683/qingye-writing-room-oss)](https://github.com/a2959927683/qingye-writing-room-oss/releases)
@@ -11,7 +12,14 @@
 
 For example, if you want to move a pivotal reveal ten chapters earlier, you can scrub the character relationship graph and chapter timeline to verify what each character knew at that moment, fork a new storyline from an earlier snapshot, write and compare both versions side by side, and selectively merge chapters or worldbuilding cards back.
 
-[Interface Preview](#interface-preview) · [Core Capabilities](#core-capabilities) · [Quick Start](#quick-start) · [AI Providers & Privacy](#ai-providers--privacy) · [Architecture](#architecture) · [Testing & Contributing](#testing--contributing)
+> [!TIP]
+> **Try Qingye Writing Room online with zero setup:**
+>
+> [![Try Live Demo](https://img.shields.io/badge/Live_Demo-Try_Online_%E2%86%92_demo--write.6da6da.site-0f766e?style=for-the-badge)](https://demo-write.6da6da.site)
+>
+> **Live Demo:** [**https://demo-write.6da6da.site**](https://demo-write.6da6da.site) — Register in seconds to try a preloaded sample novel, free daily AI trial quota (or bring your own API key), Git-backed storyline branching, and exports. *(Inactive trial accounts are periodically cleaned up after 14 days; the hosted demo collects anonymized feature-usage statistics only—no manuscript text or keys—while local self-hosted installs remain 100% local with zero telemetry.)*
+
+[**Live Demo**](https://demo-write.6da6da.site) · [Interface Preview](#interface-preview) · [Core Capabilities](#core-capabilities) · [Quick Start](#quick-start) · [AI Providers & Privacy](#ai-providers--privacy) · [Architecture](#architecture) · [Testing & Contributing](#testing--contributing)
 
 ---
 
@@ -49,6 +57,10 @@ For example, if you want to move a pivotal reveal ten chapters earlier, you can 
 ---
 
 ## Quick Start
+
+### Online Live Demo (No Installation)
+
+Open [**https://demo-write.6da6da.site**](https://demo-write.6da6da.site) in your browser and register a trial account to test Qingye immediately with a preloaded sample novel, free daily AI trial quota, or your own BYOK endpoint.
 
 ### Windows x64 Installer
 
