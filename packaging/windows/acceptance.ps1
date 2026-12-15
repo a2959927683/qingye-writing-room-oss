@@ -124,6 +124,33 @@ function CheckInterruptedUninstall {
   } finally { $lease.Dispose() }
   Log 'PASS held download lease blocked installation and uninstallation without removing the candidate'
 }
+function CheckBlockedReinstall {
+  $tx = "$prog\.qy-update"
+  $note = "$tx\incoming\unrelated.note"
+  $proof = "$fixture\residue-message.txt"
+  Check ((Test-Path -LiteralPath "$prog\.qingye-owned-v1" -PathType Leaf) -and
+    !(Test-Path -LiteralPath "$tx\owned") -and !(Test-Path -LiteralPath "$tx\pending")) 'Expected unowned staging residue, not a recovery or foreign install'
+  Check (!(Test-Path -LiteralPath $proof)) 'Unexpected stale residue diagnostic'
+  $hash = (Get-FileHash -LiteralPath $note).Hash
+  try {
+    # Even if this guard regresses, never start a second MinGit download.
+    if (!$BundleGit) { $env:QINGYE_TEST_FAULT = 'inspect-payload' }
+    RunInstaller $setup 50
+  } finally { $env:QINGYE_TEST_FAULT = $null }
+  Check ((Get-FileHash -LiteralPath $note).Hash -ceq $hash) 'Blocked retry changed unrecognized content'
+  Check (($last -ceq (Snapshot)) -and [IO.File]::ReadAllText($floor) -ceq $v2) 'Blocked retry changed data or version floor'
+  foreach ($path in @("$tx\owned","$tx\pending","$prog\app","$prog\Uninstall.exe",$lnk,"$fixture\registration.ini")) {
+    Check (!(Test-Path -LiteralPath $path)) 'Blocked retry installed or claimed content'
+  }
+  # Other failures also return 50. Check the actual message, including both full paths.
+  Check (Test-Path -LiteralPath $proof -PathType Leaf) 'Missing staging diagnostic'
+  $lines = [IO.File]::ReadAllLines($proof)
+  Check ($lines -ccontains $tx -and $lines -ccontains $data) 'Wrong or truncated staging or manuscript path'
+  foreach ($part in @('未覆盖','程序和数据目录以外','私人空文件夹','整个移到','保留','同一安装包','不要删除文件','不要移动或删除书稿数据目录')) {
+    Check (($lines -join ' ').Contains($part)) "Missing staging recovery instruction: $part"
+  }
+  Log 'PASS unowned staging blocked reinstall with recovery instructions; unrelated file, profile and version floor intact'
+}
 function Installed {
   foreach($path in @($entry,$lnk,"$prog\.qingye-test","$prog\.qingye-owned-v1","$prog\Uninstall.exe","$prog\app\dist\index.html","$prog\app\runtime\node.exe","$prog\app\runtime\git\cmd\git.exe","$prog\app\notices\npm-licenses.txt")){
     Check (Test-Path -LiteralPath $path -PathType Leaf) "Missing $path"
@@ -379,7 +406,8 @@ try {
   if ($FreshOnly) { CheckInterruptedUninstall }
   RunInstaller "$prog\Uninstall.exe"
   $until = (Get-Date).AddSeconds(50)
-  while ((Test-Path $lnk) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
+  while (((Test-Path $lnk) -or (Test-Path "$prog\.qingye.lock")) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
+  Check (!(Test-Path "$prog\.qingye.lock")) 'Uninstaller did not release the program lock'
   Check (!(Test-Path $lnk) -and !(Test-Path $entry) -and !(Test-Path "$prog\app\runtime\node.exe")) 'Uninstall left executable or shortcut'
   Check ($last -eq (Snapshot)) 'Uninstall changed a data file'
   Check ([IO.File]::ReadAllText($floor) -eq $v2) 'Uninstall lost the core compatibility guard'
@@ -389,6 +417,7 @@ try {
   if ($FreshOnly) {
     Check ([IO.File]::ReadAllText("$prog\.qy-update\incoming\unrelated.note") -eq 'preserve') 'Unrelated file altered'
     Log 'PASS inactive owned staging cleaned by uninstaller without deleting an unrelated file'
+    CheckBlockedReinstall
     Log 'RESULT PASS'
     Copy-Item -LiteralPath $log -Destination "$delivery\Fresh.log" -Force
     Copy-Item -LiteralPath $epub -Destination "$delivery\Fresh.epub" -Force
