@@ -84,6 +84,7 @@ Qingye reads process environment variables directly (it does not auto-load `.env
 | `HOST`, `PORT` | Bind address and port. Defaults to `127.0.0.1:5173` (localhost-only). |
 | `WRITE_INVITE_CODE` | Require an invite code during account registration (including the first admin). |
 | `WRITE_ALLOW_REGISTRATION` | Set to `0` to disable self-registration after the initial admin exists. |
+| `WRITE_BLOCK_PRIVATE_NET` | Set to `1` on multi-user/public servers to block custom AI endpoints targeting loopback or private networks (SSRF guard). |
 | `WRITE_DATA_DIR` | Data directory path (defaults to `./data`). Must remain outside `.git`, `dist`, and `public`. |
 
 ---

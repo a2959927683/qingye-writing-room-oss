@@ -38,6 +38,7 @@ export const PERMANENT_AI_ERROR_CODES: ReadonlySet<string> = new Set([
   "invalid_task_models",
   "settings_corrupt",
   "invalid_base_url",
+  "private_relay_blocked",
   "invalid_model",
   "missing_key",
   "missing_model",

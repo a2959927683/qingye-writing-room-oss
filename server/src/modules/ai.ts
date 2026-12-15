@@ -1,6 +1,6 @@
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { RelayText } from "./relay-text.js";
-import { normalizeBaseUrl, requireKeyForRelay } from "./relay-url.js";
+import { assertOutboundUrlSafe, normalizeBaseUrl, requireKeyForRelay } from "./relay-url.js";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type {
   Api, AssistantMessage, Context, Model, SimpleStreamOptions, Usage,
@@ -470,6 +470,7 @@ function classifyFetchError(error: unknown): AiError {
 interface HttpRecord {
   status?: number;
   body?: string;
+  blockedError?: AppError;
 }
 
 function appendQueryParams(
@@ -491,7 +492,19 @@ function appendQueryParams(
 
 function recordingFetch(record: HttpRecord, queryParams: ReadonlyArray<[string, string]> = []): typeof fetch {
   return async (input, init) => {
-    const response = await fetch(appendQueryParams(input, queryParams), { ...init, redirect: "error" });
+    const nextInput = appendQueryParams(input, queryParams);
+    const targetUrl = typeof nextInput === "string"
+      ? nextInput
+      : nextInput instanceof URL
+        ? nextInput.toString()
+        : nextInput.url;
+    try {
+      await assertOutboundUrlSafe(targetUrl);
+    } catch (error) {
+      if (error instanceof AppError) record.blockedError = error;
+      throw error;
+    }
+    const response = await fetch(nextInput, { ...init, redirect: "error" });
     record.status = response.status;
     if (!response.ok) {
       try {
@@ -636,6 +649,7 @@ function relayRequest(
       output.append(delta);
     },
     error(error: unknown, rawStopReason?: string) {
+      if (record.blockedError) return record.blockedError;
       if (options.signal?.aborted) {
         return new AiError("network", "已停止生成，已收到的文字已保留", 502, "aborted", rawStopReason);
       }
@@ -675,6 +689,7 @@ function assertNotInsideBookLock(): void {
 
 async function runChat(settings: AiSettings, options: StreamOptions): Promise<CompleteResult> {
   assertNotInsideBookLock();
+  await assertOutboundUrlSafe(settings.baseUrl);
   const selection = options.taskType ? taskModel(settings, options.taskType) :
     { model: settings.model, thinking: DEFAULT_THINKING.write };
   const { models, model, queryParams } = buildRelay(settings, selection);
@@ -780,6 +795,7 @@ export async function runConversation(options: ConversationOptions): Promise<Com
   assertNotInsideBookLock();
   const settings = readSettings();
   if (!isConfigured(settings)) throw new AiError("not_configured");
+  await assertOutboundUrlSafe(settings.baseUrl);
   const taskType = options.taskType ?? "chat";
   const selection = taskModel(settings, taskType);
   const { models, model, queryParams } = buildRelay(settings, selection);
@@ -916,6 +932,7 @@ export async function listModels(overrides?: RelayOverrides): Promise<{
     : { authorization: `Bearer ${relay.apiKey}` };
   const unavailable = { models: [], message: "无法从中转站获取模型列表，请手动填写模型名" };
   try {
+    await assertOutboundUrlSafe(parsed.toString());
     const response = await fetch(parsed.toString(), {
       redirect: "error",
       headers: new Headers(Object.entries(headers).filter((item): item is [string, string] => typeof item[1] === "string")),
