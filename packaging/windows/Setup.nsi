@@ -237,7 +237,21 @@ Function CleanTransaction
   ${IfNot} ${FileExists} "$Tx\owned"
     RMDir "$Tx"
     ${If} ${FileExists} "$Tx\*.*"
-      !insertmacro fail 50 "临时目录有其他文件，未覆盖。请检查安装目录。"
+      StrCpy $R7 "$LOCALAPPDATA\QingyeWritingRoom\data"
+      ${If} $TestRoot != ""
+        StrCpy $R7 "$TestRoot\Profile\data"
+      ${EndIf}
+      StrCpy $R8 "安装已停止。以下暂存目录里有无法确认归属的文件，未覆盖：$\r$\n$Tx$\r$\n$\r$\n1. 关闭此窗口，确认青野和其他安装、卸载程序已退出。$\r$\n2. 在程序和数据目录以外新建一个私人空文件夹，只把上面的 .qy-update 文件夹整个移到那里保留。$\r$\n3. 重新运行同一安装包。若不确定或无法移动，请保留原状，不要删除文件。$\r$\n$\r$\n不要移动或删除书稿数据目录：$\r$\n$R7"
+      ; Silent tests cannot read the dialog. Capture its exact text only in the marked sandbox.
+      ${If} $TestRoot != ""
+        ClearErrors
+        FileOpen $4 "$TestRoot\residue-message.txt" w
+        ${IfNot} ${Errors}
+          FileWriteUTF16LE /BOM $4 "$R8"
+          FileClose $4
+        ${EndIf}
+      ${EndIf}
+      !insertmacro fail 50 "$R8"
     ${EndIf}
     Return
   ${EndIf}
